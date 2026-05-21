@@ -1,0 +1,79 @@
+:root {
+  font-family: "Avenir Next", "Trebuchet MS", sans-serif;
+  color: #f4f9ec;
+  background:
+    radial-gradient(circle at top, rgba(94, 149, 72, 0.35), transparent 35%),
+    linear-gradient(180deg, #112117 0%, #0a120d 100%);
+  line-height: 1.4;
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --panel: rgba(12, 22, 15, 0.86);
+  --panel-border: rgba(190, 236, 156, 0.24);
+  --accent: #bde86e;
+  --accent-strong: #f4ffb1;
+  --danger: #8dd7ff;
+  --muted: #b6c5b5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  border: 1px solid rgba(244, 255, 177, 0.2);
+  background: linear-gradient(180deg, rgba(189, 232, 110, 0.18), rgba(106, 143, 58, 0.18));
+  color: #f7ffe2;
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(244, 255, 177, 0.5);
+  background: linear-gradient(180deg, rgba(189, 232, 110, 0.28), rgba(106, 143, 58, 0.22));
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+input,
+select {
+  border-radius: 14px;
+  border: 1px solid rgba(190, 236, 156, 0.26);
+  background: rgba(6, 14, 9, 0.8);
+  color: #f4f9ec;
+  padding: 0.8rem 0.9rem;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app-layout {
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 0.9fr);
+}
+
+@media (max-width: 980px) {
+  .app-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
