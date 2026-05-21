@@ -10,7 +10,8 @@ import type {
 export interface PlottedShot {
   equation: ParsedEquation;
   segments: PlotSegment[];
-  strokePoints: Point[];
+  totalLength: number;
+  stopDistance: number;
   stopX: number;
   stopBlockerId?: string;
 }
@@ -28,23 +29,12 @@ function segmentLength(from: Point, to: Point) {
   return Math.hypot(to.x - from.x, to.y - from.y);
 }
 
-function sampleSegment(from: Point, to: Point, subdivisions: number) {
-  const points: Point[] = [];
-  for (let step = 0; step <= subdivisions; step += 1) {
-    const t = step / subdivisions;
-    points.push({
-      x: from.x + (to.x - from.x) * t,
-      y: from.y + (to.y - from.y) * t,
-    });
-  }
-  return points;
-}
-
 function makeSegment(from: Point, to: Point): PlotSegment {
   return {
     from,
     to,
     revealX: (from.x + to.x) / 2,
+    length: segmentLength(from, to),
   };
 }
 
@@ -54,7 +44,6 @@ function buildExplicitYSegments(
   config: SamplingConfig,
 ) {
   const segments: PlotSegment[] = [];
-  const strokePoints: Point[] = [];
   let previous: Point | null = null;
 
   for (let index = 0; index <= config.explicitSteps; index += 1) {
@@ -70,13 +59,12 @@ function buildExplicitYSegments(
     const point = { x, y };
     if (previous && inBounds(previous, bounds) && inBounds(point, bounds)) {
       segments.push(makeSegment(previous, point));
-      strokePoints.push(...sampleSegment(previous, point, 2));
     }
 
     previous = point;
   }
 
-  return { segments, strokePoints };
+  return { segments };
 }
 
 function buildVerticalSegments(
@@ -85,7 +73,6 @@ function buildVerticalSegments(
   config: SamplingConfig,
 ) {
   const segments: PlotSegment[] = [];
-  const strokePoints: Point[] = [];
   let previous: Point | null = null;
 
   for (let index = 0; index <= config.verticalSteps; index += 1) {
@@ -101,13 +88,12 @@ function buildVerticalSegments(
     const point = { x, y };
     if (previous && inBounds(previous, bounds) && inBounds(point, bounds)) {
       segments.push(makeSegment(previous, point));
-      strokePoints.push(...sampleSegment(previous, point, 2));
     }
 
     previous = point;
   }
 
-  return { segments, strokePoints };
+  return { segments };
 }
 
 function interpolateEdge(valueA: number, valueB: number) {
@@ -140,7 +126,6 @@ function marchingSquareSegments(
   }
 
   const segments: PlotSegment[] = [];
-  const strokePoints: Point[] = [];
 
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
@@ -177,51 +162,58 @@ function marchingSquareSegments(
 
       if (intersections.length === 2) {
         segments.push(makeSegment(intersections[0], intersections[1]));
-        strokePoints.push(...sampleSegment(intersections[0], intersections[1], 3));
       } else if (intersections.length === 4) {
         segments.push(makeSegment(intersections[0], intersections[1]));
         segments.push(makeSegment(intersections[2], intersections[3]));
-        strokePoints.push(...sampleSegment(intersections[0], intersections[1], 3));
-        strokePoints.push(...sampleSegment(intersections[2], intersections[3], 3));
       }
     }
   }
 
-  return { segments, strokePoints };
+  return { segments };
 }
 
-function distancePointToSegment(point: Point, from: Point, to: Point) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-
-  if (dx === 0 && dy === 0) {
-    return Math.hypot(point.x - from.x, point.y - from.y);
-  }
-
-  const t = Math.max(
-    0,
-    Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / (dx * dx + dy * dy)),
-  );
-  const px = from.x + dx * t;
-  const py = from.y + dy * t;
-  return Math.hypot(point.x - px, point.y - py);
-}
-
-function findStop(blockers: Blob[], segments: PlotSegment[], fallbackStopX: number) {
+function findStop(blockers: Blob[], segments: PlotSegment[], fallbackStopX: number, totalLength: number) {
   let stopX = fallbackStopX;
+  let stopDistance = totalLength;
   let blockerId: string | undefined;
+  let traversed = 0;
 
-  for (const blocker of blockers) {
-    for (const segment of segments) {
-      const near = distancePointToSegment(blocker.position, segment.from, segment.to);
-      if (near <= blocker.radius && segment.revealX < stopX) {
-        stopX = segment.revealX;
-        blockerId = blocker.id;
+  for (const segment of segments) {
+    const dx = segment.to.x - segment.from.x;
+    const dy = segment.to.y - segment.from.y;
+    const lengthSquared = dx * dx + dy * dy;
+
+    for (const blocker of blockers) {
+      const t =
+        lengthSquared === 0
+          ? 0
+          : Math.max(
+              0,
+              Math.min(
+                1,
+                ((blocker.position.x - segment.from.x) * dx +
+                  (blocker.position.y - segment.from.y) * dy) /
+                  lengthSquared,
+              ),
+            );
+      const px = segment.from.x + dx * t;
+      const py = segment.from.y + dy * t;
+      const near = Math.hypot(blocker.position.x - px, blocker.position.y - py);
+
+      if (near <= blocker.radius) {
+        const hitDistance = traversed + segment.length * t;
+        if (hitDistance < stopDistance) {
+          stopDistance = hitDistance;
+          stopX = px;
+          blockerId = blocker.id;
+        }
       }
     }
+
+    traversed += segment.length;
   }
 
-  return { stopX, blockerId };
+  return { stopX, stopDistance, blockerId };
 }
 
 export function plotShot(
@@ -237,14 +229,18 @@ export function plotShot(
         ? buildVerticalSegments(equation, bounds, sampling)
         : marchingSquareSegments(equation, bounds, sampling);
 
-  const segments = base.segments.filter((segment) => segmentLength(segment.from, segment.to) < 4);
+  const segments = base.segments
+    .filter((segment) => segment.length < 4)
+    .sort((left, right) => left.revealX - right.revealX || left.from.y - right.from.y);
+  const totalLength = segments.reduce((sum, segment) => sum + segment.length, 0);
   const blockers = blobs.filter((blob) => blob.kind === "blocker");
-  const { stopX, blockerId } = findStop(blockers, segments, bounds.xMax);
+  const { stopX, stopDistance, blockerId } = findStop(blockers, segments, bounds.xMax, totalLength);
 
   return {
     equation,
     segments,
-    strokePoints: base.strokePoints,
+    totalLength,
+    stopDistance,
     stopX,
     stopBlockerId: blockerId,
   };

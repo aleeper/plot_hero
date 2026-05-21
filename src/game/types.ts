@@ -48,6 +48,12 @@ export interface SamplingConfig {
   segmentSubdivisions: number;
 }
 
+export interface PresentationConfig {
+  plotDurationMs: number;
+  postShotPauseMs: number;
+  explosionFlashMs: number;
+}
+
 export interface ModeConfig {
   id: string;
   label: string;
@@ -56,12 +62,21 @@ export interface ModeConfig {
   math: MathFeatureConfig;
   generation: BlobGenerationConfig;
   sampling: SamplingConfig;
+  presentation: PresentationConfig;
 }
 
 export interface PlotSegment {
   from: Point;
   to: Point;
   revealX: number;
+  length: number;
+}
+
+export interface StoredGraph {
+  id: string;
+  equation: string;
+  segments: PlotSegment[];
+  visibleDistance: number;
 }
 
 export interface ParsedEquation {
@@ -76,6 +91,7 @@ export interface ShotOutcome {
   equation: string;
   modeId: string;
   hitTargetIds: string[];
+  hitEvents: ShotHitEvent[];
   blockerId?: string;
   targetHits: number;
   shotScore: number;
@@ -89,11 +105,27 @@ export interface TurnHistoryEntry {
   totalScoreAfterShot: number;
 }
 
+export interface DestroyedMarker {
+  id: string;
+  position: Point;
+  radius: number;
+  turnIndex: number;
+}
+
+export interface ShotHitEvent {
+  blobId: string;
+  position: Point;
+  radius: number;
+  atDistance: number;
+}
+
 export interface GameSnapshot {
   modeId: string;
   seed: number;
   bounds: BoardBounds;
   blobs: Blob[];
+  storedGraphs: StoredGraph[];
+  destroyedMarkers: DestroyedMarker[];
   score: number;
   turns: TurnHistoryEntry[];
   shotCount: number;

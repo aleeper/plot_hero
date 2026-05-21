@@ -1,10 +1,10 @@
 import type { ModeConfig } from "./types";
 
 const sharedBoard = {
-  xMin: -10,
-  xMax: 10,
-  yMin: -7.5,
-  yMax: 7.5,
+  xMin: -10.5,
+  xMax: 10.5,
+  yMin: -8.5,
+  yMax: 8.5,
 } as const;
 
 const sharedSampling = {
@@ -15,10 +15,16 @@ const sharedSampling = {
   segmentSubdivisions: 14,
 } as const;
 
+const sharedPresentation = {
+  plotDurationMs: 2400,
+  postShotPauseMs: 420,
+  explosionFlashMs: 320,
+} as const;
+
 export const MODE_CONFIGS: Record<string, ModeConfig> = {
-  novice: {
-    id: "novice",
-    label: "Novice",
+  normal: {
+    id: "normal",
+    label: "Normal",
     description: "Classic 13 globs with algebraic, logarithmic, and conic equations.",
     board: sharedBoard,
     math: {
@@ -39,6 +45,7 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
       edgePadding: 0.8,
     },
     sampling: sharedSampling,
+    presentation: sharedPresentation,
   },
   expert: {
     id: "expert",
@@ -63,7 +70,15 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
       edgePadding: 0.8,
     },
     sampling: sharedSampling,
+    presentation: {
+      ...sharedPresentation,
+      plotDurationMs: 2600,
+    },
   },
 };
 
-export const DEFAULT_MODE_ID = "novice";
+export const DEFAULT_MODE_ID = "normal";
+
+export const GAME_CONFIG = {
+  undoStackLimit: 1,
+} as const;

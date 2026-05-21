@@ -27,7 +27,7 @@ The built files will be written to `dist/`, ready for GitHub Pages or any static
 
 ## Configuration
 
-Difficulty and rules live in [src/game/config.ts](/Users/adam/code/green_globs/src/game/config.ts).
+Difficulty, rules, and presentation timing live in [src/game/config.ts](/Users/adam/code/green_globs/src/game/config.ts).
 
 Each mode defines:
 
@@ -36,6 +36,7 @@ Each mode defines:
 - target and blocker counts
 - blob sizes and spacing
 - plotting density / sampling quality
+- shot animation timing and explosion flash timing
 
 That means you can tune difficulty by editing data instead of changing the engine.
 

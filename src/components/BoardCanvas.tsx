@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Blob, BoardBounds, PlotSegment } from "../game/types";
+import type { Blob, BoardBounds, DestroyedMarker, PlotSegment, StoredGraph } from "../game/types";
 
 interface BoardCanvasProps {
   bounds: BoardBounds;
   blobs: Blob[];
-  animatedBlobs?: Blob[];
-  segments: PlotSegment[];
-  progressX: number | null;
+  markers: DestroyedMarker[];
+  storedGraphs: StoredGraph[];
+  activeSegments: PlotSegment[];
+  activeProgressDistance: number | null;
+  activeExplosionIds?: string[];
   width?: number;
   height?: number;
 }
@@ -66,6 +68,45 @@ function drawAxes(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: num
   ctx.lineTo(xAxisRight.x, xAxisRight.y);
   ctx.stroke();
 
+  const origin = worldToCanvas(0, 0, bounds, width, height);
+  const xMajorTicks = [-10, -5, 5, 10];
+  const yMajorTicks = [-8, -5, 5, 8];
+
+  ctx.strokeStyle = "rgba(244, 255, 177, 0.55)";
+  ctx.fillStyle = "rgba(244, 249, 236, 0.82)";
+  ctx.font = '12px "Avenir Next", "Trebuchet MS", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+
+  for (const x of xMajorTicks) {
+    const point = worldToCanvas(x, 0, bounds, width, height);
+    const tickSize = Math.abs(x) === 10 ? 12 : 9;
+    ctx.beginPath();
+    ctx.moveTo(point.x, origin.y - tickSize);
+    ctx.lineTo(point.x, origin.y + tickSize);
+    ctx.stroke();
+
+    if (Math.abs(x) === 10) {
+      ctx.fillText(String(x), point.x, origin.y + 12);
+    }
+  }
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  for (const y of yMajorTicks) {
+    const point = worldToCanvas(0, y, bounds, width, height);
+    const tickSize = Math.abs(y) === 8 ? 12 : 9;
+    ctx.beginPath();
+    ctx.moveTo(origin.x - tickSize, point.y);
+    ctx.lineTo(origin.x + tickSize, point.y);
+    ctx.stroke();
+
+    if (Math.abs(y) === 8) {
+      ctx.fillText(String(y), origin.x + 12, point.y);
+    }
+  }
+
   ctx.restore();
 }
 
@@ -107,31 +148,122 @@ function drawBlob(
   ctx.restore();
 }
 
-function drawSegments(
+function drawMarker(
   ctx: CanvasRenderingContext2D,
-  segments: PlotSegment[],
-  progressX: number | null,
+  marker: DestroyedMarker,
   bounds: BoardBounds,
   width: number,
   height: number,
 ) {
-  ctx.save();
-  ctx.strokeStyle = "#ffd86b";
-  ctx.lineWidth = 2.2;
-  ctx.shadowBlur = 12;
-  ctx.shadowColor = "rgba(255, 216, 107, 0.55)";
+  const center = worldToCanvas(marker.position.x, marker.position.y, bounds, width, height);
+  const radius = radiusToPixels(marker.radius, bounds, width);
 
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 218, 109, 0.12)";
+  ctx.strokeStyle = "rgba(255, 207, 92, 0.7)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius * 0.84, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255, 241, 193, 0.28)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(center.x - radius * 0.85, center.y - radius * 0.2);
+  ctx.lineTo(center.x + radius * 0.8, center.y + radius * 0.15);
+  ctx.moveTo(center.x - radius * 0.3, center.y + radius * 0.85);
+  ctx.lineTo(center.x + radius * 0.26, center.y - radius * 0.8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawExplosion(
+  ctx: CanvasRenderingContext2D,
+  marker: DestroyedMarker,
+  bounds: BoardBounds,
+  width: number,
+  height: number,
+) {
+  const center = worldToCanvas(marker.position.x, marker.position.y, bounds, width, height);
+  const radius = radiusToPixels(marker.radius, bounds, width);
+
+  ctx.save();
+  ctx.shadowColor = "rgba(255, 214, 87, 0.6)";
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = "rgba(255, 228, 132, 0.95)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius * 1.35, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255, 248, 211, 0.9)";
+  ctx.lineWidth = 2;
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (Math.PI * 2 * index) / 8;
+    const inner = radius * 0.5;
+    const outer = radius * 1.7;
+    ctx.beginPath();
+    ctx.moveTo(center.x + Math.cos(angle) * inner, center.y + Math.sin(angle) * inner);
+    ctx.lineTo(center.x + Math.cos(angle) * outer, center.y + Math.sin(angle) * outer);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawSegments(
+  ctx: CanvasRenderingContext2D,
+  segments: PlotSegment[],
+  progressDistance: number | null,
+  bounds: BoardBounds,
+  width: number,
+  height: number,
+  style: {
+    strokeStyle: string;
+    lineWidth: number;
+    shadowBlur?: number;
+    shadowColor?: string;
+    globalAlpha?: number;
+  },
+) {
+  if (progressDistance === null || progressDistance <= 0) {
+    return;
+  }
+
+  ctx.save();
+  ctx.strokeStyle = style.strokeStyle;
+  ctx.lineWidth = style.lineWidth;
+  ctx.shadowBlur = style.shadowBlur ?? 0;
+  ctx.shadowColor = style.shadowColor ?? "transparent";
+  ctx.globalAlpha = style.globalAlpha ?? 1;
+
+  let remaining = progressDistance;
   for (const segment of segments) {
-    if (progressX !== null && segment.revealX > progressX) {
-      continue;
+    const from = worldToCanvas(segment.from.x, segment.from.y, bounds, width, height);
+    let to = worldToCanvas(segment.to.x, segment.to.y, bounds, width, height);
+
+    if (remaining <= 0) {
+      break;
     }
 
-    const from = worldToCanvas(segment.from.x, segment.from.y, bounds, width, height);
-    const to = worldToCanvas(segment.to.x, segment.to.y, bounds, width, height);
+    if (remaining < segment.length) {
+      const t = remaining / segment.length;
+      to = worldToCanvas(
+        segment.from.x + (segment.to.x - segment.from.x) * t,
+        segment.from.y + (segment.to.y - segment.from.y) * t,
+        bounds,
+        width,
+        height,
+      );
+    }
+
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(to.x, to.y);
     ctx.stroke();
+
+    remaining -= segment.length;
   }
 
   ctx.restore();
@@ -140,15 +272,20 @@ function drawSegments(
 export function BoardCanvas({
   bounds,
   blobs,
-  animatedBlobs,
-  segments,
-  progressX,
-  width = 920,
-  height = 620,
+  markers,
+  storedGraphs,
+  activeSegments,
+  activeProgressDistance,
+  activeExplosionIds = [],
+  width = 840,
+  height = 680,
 }: BoardCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [devicePixelRatio, setDevicePixelRatio] = useState(() => window.devicePixelRatio || 1);
-  const displayBlobs = animatedBlobs ?? blobs;
+  const activeExplosions = useMemo(
+    () => new Set(activeExplosionIds),
+    [activeExplosionIds],
+  );
 
   useEffect(() => {
     const onResize = () => setDevicePixelRatio(window.devicePixelRatio || 1);
@@ -186,12 +323,50 @@ export function BoardCanvas({
 
     drawGrid(ctx, bounds, width, height);
     drawAxes(ctx, bounds, width, height);
-    drawSegments(ctx, segments, progressX, bounds, width, height);
 
-    for (const blob of displayBlobs) {
+    for (const graph of storedGraphs) {
+      drawSegments(ctx, graph.segments, graph.visibleDistance, bounds, width, height, {
+        strokeStyle: "rgba(255, 176, 86, 0.95)",
+        lineWidth: 1.6,
+        shadowBlur: 0,
+        globalAlpha: 0.72,
+      });
+    }
+
+    drawSegments(ctx, activeSegments, activeProgressDistance, bounds, width, height, {
+      strokeStyle: "#ffd86b",
+      lineWidth: 2.2,
+      shadowBlur: 12,
+      shadowColor: "rgba(255, 216, 107, 0.55)",
+    });
+
+    for (const marker of markers) {
+      drawMarker(ctx, marker, bounds, width, height);
+    }
+
+    for (const blob of blobs) {
       drawBlob(ctx, blob, bounds, width, height);
     }
-  }, [animatedBlobs, backingSize.height, backingSize.width, blobs, bounds, devicePixelRatio, displayBlobs, height, progressX, segments, width]);
+
+    for (const marker of markers) {
+      if (activeExplosions.has(marker.id)) {
+        drawExplosion(ctx, marker, bounds, width, height);
+      }
+    }
+  }, [
+    activeExplosions,
+    backingSize.height,
+    backingSize.width,
+    blobs,
+    bounds,
+    devicePixelRatio,
+    height,
+    markers,
+    activeProgressDistance,
+    activeSegments,
+    storedGraphs,
+    width,
+  ]);
 
   return (
     <canvas

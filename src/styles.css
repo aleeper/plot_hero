@@ -26,6 +26,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  overflow: hidden;
 }
 
 button,
@@ -65,15 +66,193 @@ select {
 }
 
 #root {
-  min-height: 100vh;
+  height: 100vh;
 }
 
 .app-layout {
   grid-template-columns: minmax(0, 1.8fr) minmax(300px, 0.9fr);
 }
 
-@media (max-width: 980px) {
+.app-shell,
+.app-root,
+.app-main,
+.left-column,
+.sidebar {
+  min-height: 0;
+  min-width: 0;
+}
+
+.app-root {
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+}
+
+.top-bar {
+  align-content: start;
+}
+
+.top-bar__row {
+  min-height: 0;
+}
+
+.app-main {
+  grid-template-columns: minmax(0, 1fr) 272px;
+  align-items: start;
+  column-gap: 0.7rem;
+}
+
+.left-column {
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: stretch;
+}
+
+.right-column,
+.sidebar {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.board-stage {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+}
+
+.board-panel {
+  max-width: 100%;
+}
+
+.equation-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.board-frame {
+  isolation: isolate;
+}
+
+.win-overlay {
+  position: absolute;
+  inset: 1rem;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.win-overlay__panel {
+  min-width: min(320px, calc(100% - 2rem));
+  padding: 1.4rem 1.8rem;
+  border-radius: 24px;
+  border: 1px solid rgba(244, 255, 177, 0.36);
+  background: rgba(12, 24, 16, 0.9);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
+  text-align: center;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.win-overlay__panel strong {
+  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  color: var(--accent-strong);
+}
+
+.win-overlay__panel span {
+  font-size: 1.1rem;
+  color: #f4f9ec;
+}
+
+.history-panel,
+.history-list {
+  min-height: 0;
+}
+
+.history-list {
+  padding-right: 0.2rem;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 7, 5, 0.72);
+  display: grid;
+  place-items: center;
+  z-index: 20;
+  padding: 1rem;
+}
+
+.modal-panel {
+  width: min(420px, calc(100vw - 2rem));
+  border-radius: 24px;
+  border: 1px solid rgba(244, 255, 177, 0.24);
+  background: rgba(12, 24, 16, 0.95);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
+  padding: 1rem;
+}
+
+@media (max-width: 1500px) {
   .app-layout {
     grid-template-columns: 1fr !important;
+  }
+
+  .app-main {
+    grid-template-columns: 1fr !important;
+    min-height: auto !important;
+  }
+
+  .top-bar,
+  .app-main {
+    width: 100% !important;
+  }
+
+  .left-column {
+    justify-items: stretch;
+  }
+
+  .board-panel,
+  .equation-panel {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+
+  .app-shell {
+    height: auto !important;
+    min-height: 100vh;
+  }
+
+  .app-root {
+    height: auto !important;
+    min-height: 100vh;
+    grid-template-rows: auto auto;
+  }
+
+  .left-column {
+    grid-template-rows: auto auto;
+    min-height: auto;
+  }
+
+  .right-column,
+  .sidebar {
+    grid-template-rows: auto auto;
+    min-height: auto;
+  }
+
+  .board-stage,
+  .board-frame,
+  .history-panel,
+  .history-list {
+    min-height: auto;
+  }
+
+  body {
+    overflow: auto;
+  }
+
+  #root {
+    height: auto;
+    min-height: 100vh;
+  }
+}
+
+@media (max-width: 720px) {
+  .equation-row {
+    grid-template-columns: 1fr;
   }
 }
