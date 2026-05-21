@@ -1,4 +1,5 @@
-const BEST_SCORE_KEY = "green-globs-best-score";
+const BEST_SCORE_KEY = "plot-hero-best-score";
+const LEGACY_BEST_SCORE_KEY = "green-globs-best-score";
 
 export interface BestScoreRecord {
   score: number;
@@ -16,7 +17,9 @@ export const localScoreStore: ScoreStore = {
       return null;
     }
 
-    const raw = window.localStorage.getItem(BEST_SCORE_KEY);
+    const raw =
+      window.localStorage.getItem(BEST_SCORE_KEY) ??
+      window.localStorage.getItem(LEGACY_BEST_SCORE_KEY);
     if (!raw) {
       return null;
     }

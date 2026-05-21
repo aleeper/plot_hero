@@ -97,7 +97,7 @@ select {
 
 .app-main {
   grid-template-columns: minmax(0, 1fr) 272px;
-  align-items: start;
+  align-items: stretch;
   column-gap: 0.7rem;
 }
 
@@ -109,6 +109,7 @@ select {
 .right-column,
 .sidebar {
   grid-template-rows: auto minmax(0, 1fr);
+  align-self: stretch;
 }
 
 .board-stage {
@@ -164,8 +165,14 @@ select {
   min-height: 0;
 }
 
+.history-panel {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-self: stretch;
+}
+
 .history-list {
   padding-right: 0.2rem;
+  align-content: start;
 }
 
 .modal-overlay {
@@ -187,7 +194,7 @@ select {
   padding: 1rem;
 }
 
-@media (max-width: 1500px) {
+@media (max-width: 1320px) {
   .app-layout {
     grid-template-columns: 1fr !important;
   }
@@ -195,11 +202,12 @@ select {
   .app-main {
     grid-template-columns: 1fr !important;
     min-height: auto !important;
+    align-items: start;
   }
 
   .top-bar,
   .app-main {
-    width: 100% !important;
+    width: min(100%, 1120px) !important;
   }
 
   .left-column {
@@ -208,8 +216,8 @@ select {
 
   .board-panel,
   .equation-panel {
-    width: 100% !important;
-    margin-left: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
   }
 
   .app-shell {
@@ -232,6 +240,7 @@ select {
   .sidebar {
     grid-template-rows: auto auto;
     min-height: auto;
+    align-self: auto;
   }
 
   .board-stage,

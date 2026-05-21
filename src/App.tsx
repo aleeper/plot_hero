@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
-import { DEFAULT_MODE_ID, GAME_CONFIG, MODE_CONFIGS } from "./game/config";
+import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./game/config";
 import {
   applyShot,
   changeMode,
@@ -111,19 +111,20 @@ export default function App() {
   }, [game.modeId, game.score, gameWon]);
 
   useEffect(() => {
-    if (!showEquationHelp) {
+    if (!showEquationHelp && !showModeHelp) {
       return;
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setShowEquationHelp(false);
+        setShowModeHelp(false);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showEquationHelp]);
+  }, [showEquationHelp, showModeHelp]);
 
   const flashedDistance =
     activeAnimation && progressDistance !== null
@@ -172,21 +173,6 @@ export default function App() {
       ]
     : game.destroyedMarkers;
   const displaySegments = activeAnimation?.segments ?? [];
-  const banner = useMemo(() => {
-    if (error) {
-      return error;
-    }
-
-    if (activeAnimation) {
-      return activeAnimation.message;
-    }
-
-    if (gameWon && !activeAnimation) {
-      return `Board cleared. Final score: ${game.score}.`;
-    }
-
-    return `${remainingTargets} green globs remaining.`;
-  }, [activeAnimation, error, game.score, gameWon, remainingTargets]);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -298,7 +284,7 @@ export default function App() {
                   color: "var(--accent-strong)",
                 }}
               >
-                Green Globs
+                Plot Hero
               </h1>
             </div>
             <div
@@ -395,24 +381,45 @@ export default function App() {
             >
               <form onSubmit={handleSubmit}>
                 <label style={{ display: "grid", gap: "0.35rem" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                    Equation
-                    <button
-                      type="button"
-                      aria-label="Show sample equations"
-                      aria-expanded={showEquationHelp}
-                      onClick={() => setShowEquationHelp((value) => !value)}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        padding: 0,
-                        borderRadius: "50%",
-                        display: "inline-grid",
-                        placeItems: "center",
-                      }}
-                    >
-                      ?
-                    </button>
+                  <span
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "0.75rem",
+                    }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
+                      Equation
+                      <button
+                        type="button"
+                        aria-label="Show sample equations"
+                        aria-expanded={showEquationHelp}
+                        onClick={() => setShowEquationHelp((value) => !value)}
+                        style={{
+                          width: 28,
+                          height: 28,
+                          padding: 0,
+                          borderRadius: "50%",
+                          display: "inline-grid",
+                          placeItems: "center",
+                        }}
+                      >
+                        ?
+                      </button>
+                    </span>
+                    {error ? (
+                      <span
+                        style={{
+                          color: "#ffd0d0",
+                          fontSize: "0.95rem",
+                          textAlign: "right",
+                          flex: "1 1 auto",
+                        }}
+                      >
+                        {error}
+                      </span>
+                    ) : null}
                   </span>
                   <div
                     className="equation-row"
@@ -515,36 +522,6 @@ export default function App() {
                   New board
                 </button>
               </div>
-
-              <div style={{ color: error ? "#ffd0d0" : "var(--accent-strong)", minHeight: 24 }}>
-                {banner}
-              </div>
-
-              {showModeHelp ? (
-                <div
-                  style={{
-                    borderRadius: 18,
-                    background: "rgba(189, 232, 110, 0.08)",
-                    border: "1px solid rgba(189, 232, 110, 0.16)",
-                    padding: "0.85rem",
-                    display: "grid",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <strong>{mode.label}</strong>
-                  <span style={{ color: "var(--muted)" }}>{mode.description}</span>
-                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                    Allowed features: {describeAllowedFeatures(game.modeId)}
-                  </span>
-                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                    Targets: {mode.generation.targetCount}. Blockers: {mode.generation.blockerCount}.
-                  </span>
-                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                    Plot duration: {mode.presentation.plotDurationMs}ms. Undo depth: {GAME_CONFIG.undoStackLimit}. Tune rules in{" "}
-                    <code>src/game/config.ts</code>.
-                  </span>
-                </div>
-              ) : null}
             </section>
 
             <section
@@ -585,9 +562,6 @@ export default function App() {
                         <strong style={{ wordBreak: "break-word" }}>{turn.equation}</strong>
                         <span style={{ color: "var(--muted)" }}>
                           Hits: {turn.targetHits} | Shot score: {turn.shotScore}
-                        </span>
-                        <span style={{ color: "var(--muted)" }}>
-                          Total after shot: {turn.totalScoreAfterShot}
                         </span>
                       </div>
                     ))
@@ -641,6 +615,65 @@ export default function App() {
                   {example}
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {showModeHelp ? (
+        <div className="modal-overlay" onClick={() => setShowModeHelp(false)}>
+          <div className="modal-panel" onClick={(event) => event.stopPropagation()}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+              }}
+            >
+              <strong>Difficulty Levels</strong>
+              <button
+                type="button"
+                aria-label="Close difficulty help"
+                onClick={() => setShowModeHelp(false)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  padding: 0,
+                  borderRadius: "50%",
+                  display: "inline-grid",
+                  placeItems: "center",
+                  flex: "0 0 auto",
+                }}
+              >
+                x
+              </button>
+            </div>
+            <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.85rem" }}>
+              {Object.values(MODE_CONFIGS).map((config) => (
+                <div
+                  key={config.id}
+                  style={{
+                    borderRadius: 18,
+                    border: "1px solid rgba(190, 236, 156, 0.16)",
+                    background: "rgba(10, 18, 12, 0.72)",
+                    padding: "0.9rem",
+                    display: "grid",
+                    gap: "0.3rem",
+                  }}
+                >
+                  <strong>{config.label}</strong>
+                  <span style={{ color: "var(--muted)" }}>{config.description}</span>
+                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
+                    Allowed equations: {describeAllowedFeatures(config.id)}
+                  </span>
+                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
+                    Targets: {config.generation.targetCount}. Blockers: {config.generation.blockerCount}.
+                  </span>
+                </div>
+              ))}
+              <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
+                Expert mode adds trig functions and blue blockers, so it takes more precise graphing.
+              </span>
             </div>
           </div>
         </div>

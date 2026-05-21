@@ -1,4 +1,4 @@
-# Green Globs
+# Plot Hero
 
 A classic-inspired graphing game built as a static-site-friendly React app.
 
