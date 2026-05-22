@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./game/config";
 import {
@@ -32,26 +32,28 @@ const EQUATION_EXAMPLES = [
   "y = 3 * sin(x)",
 ];
 
-function describeAllowedFeatures(modeId: string) {
-  const mode = MODE_CONFIGS[modeId];
-  const pieces = ["y = f(x)", "x = g(y)", "implicit equations"];
-  if (mode.math.allowTrig) {
-    pieces.push("trig");
-  }
-  return pieces.join(", ");
+interface DiagnosticsSnapshot {
+  fps: number;
 }
 
 export default function App() {
   const [game, setGame] = useState(() => createGameState(DEFAULT_MODE_ID));
   const [equationInput, setEquationInput] = useState("");
+  const [equationRecallHistory, setEquationRecallHistory] = useState<string[]>([]);
+  const [equationHistoryIndex, setEquationHistoryIndex] = useState<number | null>(null);
+  const [equationDraft, setEquationDraft] = useState("");
   const [error, setError] = useState("");
   const [activeAnimation, setActiveAnimation] = useState<ActiveAnimation | null>(null);
   const [progressDistance, setProgressDistance] = useState<number | null>(null);
   const [bestScore, setBestScore] = useState(() => localScoreStore.loadBestScore());
-  const [showModeHelp, setShowModeHelp] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [showEquationHelp, setShowEquationHelp] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot>({ fps: 0 });
+  const equationInputRef = useRef<HTMLInputElement | null>(null);
 
   const mode = MODE_CONFIGS[game.modeId];
+  const latestEquation = game.turns[game.turns.length - 1]?.equation ?? EQUATION_EXAMPLES[0];
   const remainingTargets = remainingTargetCount(game);
   const gameWon = remainingTargets === 0;
   const boardAspectRatio =
@@ -62,6 +64,9 @@ export default function App() {
   useEffect(() => {
     if (!activeAnimation) {
       setProgressDistance(null);
+      if (!gameWon) {
+        focusEquationInputAtEnd();
+      }
       return;
     }
 
@@ -111,20 +116,57 @@ export default function App() {
   }, [game.modeId, game.score, gameWon]);
 
   useEffect(() => {
-    if (!showEquationHelp && !showModeHelp) {
+    if (!showEquationHelp && !showSettings) {
       return;
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setShowEquationHelp(false);
-        setShowModeHelp(false);
+        setShowSettings(false);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showEquationHelp, showModeHelp]);
+  }, [showEquationHelp, showSettings]);
+
+  useEffect(() => {
+    if (!showDiagnostics) {
+      setDiagnostics({ fps: 0 });
+      return;
+    }
+
+    let frame = 0;
+    let lastSample = 0;
+    let lastReport = 0;
+    let framesSinceReport = 0;
+
+    const tick = (timestamp: number) => {
+      if (lastSample !== 0) {
+        framesSinceReport += 1;
+      }
+
+      if (lastReport === 0) {
+        lastReport = timestamp;
+      }
+
+      if (timestamp - lastReport >= 250 && framesSinceReport > 0) {
+        const elapsed = timestamp - lastReport;
+        setDiagnostics({
+          fps: (framesSinceReport * 1000) / elapsed,
+        });
+        lastReport = timestamp;
+        framesSinceReport = 0;
+      }
+
+      lastSample = timestamp;
+      frame = window.requestAnimationFrame(tick);
+    };
+
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [showDiagnostics]);
 
   const flashedDistance =
     activeAnimation && progressDistance !== null
@@ -174,6 +216,63 @@ export default function App() {
     : game.destroyedMarkers;
   const displaySegments = activeAnimation?.segments ?? [];
 
+  function focusEquationInputAtEnd() {
+    window.setTimeout(() => {
+      const input = equationInputRef.current;
+      if (!input) {
+        return;
+      }
+
+      input.focus();
+      const length = input.value.length;
+      input.setSelectionRange(length, length);
+    }, 0);
+  }
+
+  function resetEquationHistoryNavigation() {
+    setEquationHistoryIndex(null);
+    setEquationDraft("");
+  }
+
+  function handleEquationInputChange(nextValue: string) {
+    setEquationInput(nextValue);
+    resetEquationHistoryNavigation();
+  }
+
+  function handleEquationHistoryKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (equationRecallHistory.length === 0) {
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (equationHistoryIndex === null) {
+        setEquationDraft(equationInput);
+        setEquationHistoryIndex(0);
+        setEquationInput(equationRecallHistory[0]);
+        return;
+      }
+
+      const nextIndex = Math.min(equationHistoryIndex + 1, equationRecallHistory.length - 1);
+      setEquationHistoryIndex(nextIndex);
+      setEquationInput(equationRecallHistory[nextIndex]);
+      return;
+    }
+
+    if (event.key === "ArrowDown" && equationHistoryIndex !== null) {
+      event.preventDefault();
+      if (equationHistoryIndex === 0) {
+        setEquationHistoryIndex(null);
+        setEquationInput(equationDraft);
+        return;
+      }
+
+      const nextIndex = equationHistoryIndex - 1;
+      setEquationHistoryIndex(nextIndex);
+      setEquationInput(equationRecallHistory[nextIndex]);
+    }
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (activeAnimation) {
@@ -181,10 +280,13 @@ export default function App() {
     }
 
     try {
-      const { nextState, plotted, outcome } = applyShot(game, equationInput);
+      const submittedEquation = equationInput.trim();
+      const { nextState, plotted, outcome } = applyShot(game, submittedEquation);
       setGame(nextState);
+      setEquationRecallHistory((current) => [submittedEquation, ...current]);
       setError("");
       setEquationInput("");
+      resetEquationHistoryNavigation();
       setShowEquationHelp(false);
       setActiveAnimation({
         durationMs: mode.presentation.plotDurationMs,
@@ -210,8 +312,8 @@ export default function App() {
     setGame(changeMode(nextModeId));
     setActiveAnimation(null);
     setProgressDistance(null);
-    setShowModeHelp(false);
     setShowEquationHelp(false);
+    resetEquationHistoryNavigation();
     setError("");
   }
 
@@ -221,6 +323,7 @@ export default function App() {
     }
 
     setGame((current) => undoLastShot(current));
+    resetEquationHistoryNavigation();
     setError("");
   }
 
@@ -228,6 +331,7 @@ export default function App() {
     setGame(restartGame(game.modeId));
     setActiveAnimation(null);
     setProgressDistance(null);
+    resetEquationHistoryNavigation();
     setError("");
   }
 
@@ -340,6 +444,7 @@ export default function App() {
               <div
                 className="board-panel"
                 style={{
+                  position: "relative",
                   background: "var(--panel)",
                   border: "1px solid var(--panel-border)",
                   borderRadius: 28,
@@ -347,7 +452,7 @@ export default function App() {
                   width: boardWidthStyle,
                   maxWidth: "100%",
                 }}
-              >
+                >
                 <BoardCanvas
                   bounds={game.bounds}
                   blobs={displayBlobs}
@@ -357,6 +462,37 @@ export default function App() {
                   activeProgressDistance={progressDistance}
                   activeExplosionIds={activeExplosionIds}
                 />
+                {showDiagnostics ? (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "1.15rem",
+                      right: "1.15rem",
+                      zIndex: 2,
+                      minWidth: 118,
+                      pointerEvents: "none",
+                      borderRadius: 14,
+                      border: "1px solid rgba(244, 255, 177, 0.18)",
+                      background: "rgba(6, 14, 9, 0.82)",
+                      boxShadow: "0 10px 22px rgba(0, 0, 0, 0.22)",
+                      padding: "0.6rem 0.75rem",
+                      display: "grid",
+                      gap: "0.2rem",
+                    }}
+                  >
+                    <span style={{ color: "var(--muted)", fontSize: "0.78rem", letterSpacing: "0.06em" }}>
+                      DIAGNOSTICS
+                    </span>
+                    <strong style={{ color: "var(--accent-strong)", fontSize: "1.1rem" }}>
+                      {diagnostics.fps.toFixed(0)} FPS
+                    </strong>
+                    {activeAnimation ? (
+                      <span style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
+                        {displaySegments.length} segments
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
               {gameWon && !activeAnimation ? (
                 <div className="win-overlay">
@@ -431,9 +567,11 @@ export default function App() {
                     }}
                   >
                     <input
+                      ref={equationInputRef}
                       value={equationInput}
-                      onChange={(event) => setEquationInput(event.target.value)}
-                      placeholder="y = x^2 - 4"
+                      onChange={(event) => handleEquationInputChange(event.target.value)}
+                      onKeyDown={handleEquationHistoryKeyDown}
+                      placeholder={latestEquation}
                       disabled={Boolean(activeAnimation) || gameWon}
                     />
                     <button type="submit" disabled={Boolean(activeAnimation) || gameWon}>
@@ -469,38 +607,41 @@ export default function App() {
                   gap: "0.8rem",
                 }}
               >
-                <label style={{ display: "grid", gap: "0.35rem" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                    Difficulty
+                <div style={{ display: "grid", gap: "0.35rem" }}>
+                  <span
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "0.6rem",
+                    }}
+                  >
+                    <span style={{ color: "var(--accent-strong)", fontWeight: 600 }}>
+                      Mode: {mode.label}
+                    </span>
                     <button
                       type="button"
-                      aria-label="Show mode details"
-                      aria-expanded={showModeHelp}
-                      onClick={() => setShowModeHelp((value) => !value)}
+                      aria-label="Open settings"
+                      aria-expanded={showSettings}
+                      onClick={() => setShowSettings((value) => !value)}
                       style={{
-                        width: 28,
-                        height: 28,
+                        minWidth: 28,
+                        minHeight: 28,
                         padding: 0,
-                        borderRadius: "50%",
-                        display: "inline-grid",
-                        placeItems: "center",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--accent-strong)",
+                        fontSize: "1.55rem",
+                        lineHeight: 1,
                       }}
                     >
-                      ?
+                      ⚙
                     </button>
                   </span>
-                  <select
-                    value={game.modeId}
-                    onChange={(event) => handleModeChange(event.target.value)}
-                    disabled={Boolean(activeAnimation)}
-                  >
-                    {Object.values(MODE_CONFIGS).map((config) => (
-                      <option key={config.id} value={config.id}>
-                        {config.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                </div>
               </div>
 
               <div style={{ display: "grid", gap: "0.55rem" }}>
@@ -559,10 +700,10 @@ export default function App() {
                           gap: "0.2rem",
                         }}
                       >
-                        <strong style={{ wordBreak: "break-word" }}>{turn.equation}</strong>
                         <span style={{ color: "var(--muted)" }}>
-                          Hits: {turn.targetHits} | Shot score: {turn.shotScore}
+                          Turn {game.turns.length - index} | Hits: {turn.targetHits} | Points: {turn.shotScore}
                         </span>
+                        <strong style={{ wordBreak: "break-word" }}>{turn.equation}</strong>
                       </div>
                     ))
                 )}
@@ -606,8 +747,9 @@ export default function App() {
                   key={example}
                   type="button"
                   onClick={() => {
-                    setEquationInput(example);
+                    handleEquationInputChange(example);
                     setShowEquationHelp(false);
+                    focusEquationInputAtEnd();
                   }}
                   disabled={Boolean(activeAnimation)}
                   style={{ justifyContent: "flex-start", textAlign: "left" }}
@@ -619,8 +761,8 @@ export default function App() {
           </div>
         </div>
       ) : null}
-      {showModeHelp ? (
-        <div className="modal-overlay" onClick={() => setShowModeHelp(false)}>
+      {showSettings ? (
+        <div className="modal-overlay" onClick={() => setShowSettings(false)}>
           <div className="modal-panel" onClick={(event) => event.stopPropagation()}>
             <div
               style={{
@@ -630,11 +772,11 @@ export default function App() {
                 gap: "0.75rem",
               }}
             >
-              <strong>Difficulty Levels</strong>
+              <strong>Settings</strong>
               <button
                 type="button"
-                aria-label="Close difficulty help"
-                onClick={() => setShowModeHelp(false)}
+                aria-label="Close settings"
+                onClick={() => setShowSettings(false)}
                 style={{
                   width: 32,
                   height: 32,
@@ -649,31 +791,44 @@ export default function App() {
               </button>
             </div>
             <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.85rem" }}>
-              {Object.values(MODE_CONFIGS).map((config) => (
-                <div
-                  key={config.id}
-                  style={{
-                    borderRadius: 18,
-                    border: "1px solid rgba(190, 236, 156, 0.16)",
-                    background: "rgba(10, 18, 12, 0.72)",
-                    padding: "0.9rem",
-                    display: "grid",
-                    gap: "0.3rem",
-                  }}
+              <label style={{ display: "grid", gap: "0.35rem" }}>
+                <span>Mode</span>
+                <select
+                  value={game.modeId}
+                  onChange={(event) => handleModeChange(event.target.value)}
+                  disabled={Boolean(activeAnimation)}
                 >
-                  <strong>{config.label}</strong>
-                  <span style={{ color: "var(--muted)" }}>{config.description}</span>
+                  {Object.values(MODE_CONFIGS).map((config) => (
+                    <option key={config.id} value={config.id}>
+                      {config.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "0.75rem",
+                  borderRadius: 18,
+                  border: "1px solid rgba(190, 236, 156, 0.16)",
+                  background: "rgba(10, 18, 12, 0.72)",
+                  padding: "0.9rem",
+                }}
+              >
+                <span style={{ display: "grid", gap: "0.25rem" }}>
+                  <strong>Show FPS Overlay</strong>
                   <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                    Allowed equations: {describeAllowedFeatures(config.id)}
+                    Display a small diagnostics panel on the plot.
                   </span>
-                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                    Targets: {config.generation.targetCount}. Blockers: {config.generation.blockerCount}.
-                  </span>
-                </div>
-              ))}
-              <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                Expert mode adds trig functions and blue blockers, so it takes more precise graphing.
-              </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={showDiagnostics}
+                  onChange={(event) => setShowDiagnostics(event.target.checked)}
+                />
+              </label>
             </div>
           </div>
         </div>

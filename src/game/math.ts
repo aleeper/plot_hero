@@ -46,7 +46,8 @@ function normalizeInput(input: string) {
     .trim()
     .replace(/\s+/g, " ")
     .replace(/π/gi, "pi")
-    .replace(/≤|≥/g, "=");
+    .replace(/≤|≥/g, "=")
+    .replace(/[A-Za-z_][A-Za-z0-9_]*/g, (identifier) => identifier.toLowerCase());
 }
 
 function validateIdentifiers(expression: string, mode: ModeConfig) {

@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Blob, BoardBounds, DestroyedMarker, PlotSegment, StoredGraph } from "../game/types";
+import type {
+  Blob,
+  BoardBounds,
+  DestroyedMarker,
+  PlotSegment,
+  Point,
+  StoredGraph,
+} from "../game/types";
 
 interface BoardCanvasProps {
   bounds: BoardBounds;
@@ -11,6 +18,14 @@ interface BoardCanvasProps {
   activeExplosionIds?: string[];
   width?: number;
   height?: number;
+}
+
+interface RenderSegment {
+  from: Point;
+  to: Point;
+  canvasFrom: Point;
+  canvasTo: Point;
+  length: number;
 }
 
 function worldToCanvas(x: number, y: number, bounds: BoardBounds, width: number, height: number) {
@@ -212,13 +227,25 @@ function drawExplosion(
   ctx.restore();
 }
 
-function drawSegments(
-  ctx: CanvasRenderingContext2D,
+function projectSegments(
   segments: PlotSegment[],
-  progressDistance: number | null,
   bounds: BoardBounds,
   width: number,
   height: number,
+): RenderSegment[] {
+  return segments.map((segment) => ({
+    from: segment.from,
+    to: segment.to,
+    length: segment.length,
+    canvasFrom: worldToCanvas(segment.from.x, segment.from.y, bounds, width, height),
+    canvasTo: worldToCanvas(segment.to.x, segment.to.y, bounds, width, height),
+  }));
+}
+
+function drawSegments(
+  ctx: CanvasRenderingContext2D,
+  segments: RenderSegment[],
+  progressDistance: number | null,
   style: {
     strokeStyle: string;
     lineWidth: number;
@@ -239,31 +266,34 @@ function drawSegments(
   ctx.globalAlpha = style.globalAlpha ?? 1;
 
   let remaining = progressDistance;
-  for (const segment of segments) {
-    const from = worldToCanvas(segment.from.x, segment.from.y, bounds, width, height);
-    let to = worldToCanvas(segment.to.x, segment.to.y, bounds, width, height);
+  let hasStroke = false;
+  ctx.beginPath();
 
+  for (const segment of segments) {
     if (remaining <= 0) {
       break;
     }
 
+    const from = segment.canvasFrom;
+    let to = segment.canvasTo;
+
     if (remaining < segment.length) {
       const t = remaining / segment.length;
-      to = worldToCanvas(
-        segment.from.x + (segment.to.x - segment.from.x) * t,
-        segment.from.y + (segment.to.y - segment.from.y) * t,
-        bounds,
-        width,
-        height,
-      );
+      to = {
+        x: segment.canvasFrom.x + (segment.canvasTo.x - segment.canvasFrom.x) * t,
+        y: segment.canvasFrom.y + (segment.canvasTo.y - segment.canvasFrom.y) * t,
+      };
     }
 
-    ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(to.x, to.y);
-    ctx.stroke();
+    hasStroke = true;
 
     remaining -= segment.length;
+  }
+
+  if (hasStroke) {
+    ctx.stroke();
   }
 
   ctx.restore();
@@ -300,6 +330,18 @@ export function BoardCanvas({
     }),
     [devicePixelRatio, height, width],
   );
+  const projectedActiveSegments = useMemo(
+    () => projectSegments(activeSegments, bounds, width, height),
+    [activeSegments, bounds, height, width],
+  );
+  const projectedStoredGraphs = useMemo(
+    () =>
+      storedGraphs.map((graph) => ({
+        ...graph,
+        renderedSegments: projectSegments(graph.segments, bounds, width, height),
+      })),
+    [bounds, height, storedGraphs, width],
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -324,8 +366,8 @@ export function BoardCanvas({
     drawGrid(ctx, bounds, width, height);
     drawAxes(ctx, bounds, width, height);
 
-    for (const graph of storedGraphs) {
-      drawSegments(ctx, graph.segments, graph.visibleDistance, bounds, width, height, {
+    for (const graph of projectedStoredGraphs) {
+      drawSegments(ctx, graph.renderedSegments, graph.visibleDistance, {
         strokeStyle: "rgba(255, 176, 86, 0.95)",
         lineWidth: 1.6,
         shadowBlur: 0,
@@ -333,7 +375,7 @@ export function BoardCanvas({
       });
     }
 
-    drawSegments(ctx, activeSegments, activeProgressDistance, bounds, width, height, {
+    drawSegments(ctx, projectedActiveSegments, activeProgressDistance, {
       strokeStyle: "#ffd86b",
       lineWidth: 2.2,
       shadowBlur: 12,
@@ -363,8 +405,8 @@ export function BoardCanvas({
     height,
     markers,
     activeProgressDistance,
-    activeSegments,
-    storedGraphs,
+    projectedActiveSegments,
+    projectedStoredGraphs,
     width,
   ]);
 
