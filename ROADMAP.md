@@ -2,10 +2,11 @@
 
 Plot Hero is a browser game where players enter equations to hit targets on a coordinate grid. Hitting several targets with one equation earns a higher score. The game runs as a static React, TypeScript, and Vite app.
 
-## Next up
+## Visual themes
 
-- [ ] Explore a superhero-inspired visual theme. The current green palette predates the rename from Green Globs to Plot Hero. Try a deep navy background, bold red and gold accents, and comic-book lettering for the title. Start in [styles.css](src/styles.css).
-- [ ] Check the new theme on narrow and wide screens. Keep the grid, labels, and equations easy to read. Make sure targets, blockers, and plotted curves remain easy to distinguish, including during animations.
+Choose a theme under **Settings → Theme**. Star Patrol is the default. Goblin Gang, Festive and Halloween share the same game rules. The browser remembers the selection locally.
+
+Add palettes in [themes.ts](src/themes.ts). New target artwork belongs in `drawSymbol` in [BoardCanvas.tsx](src/components/BoardCanvas.tsx), where one unit equals the target radius. Keep the circular rim visible. Ornaments, tinsel and other decorations are cosmetic. Hits use the original circle and curve centerline.
 
 ## Longer term
 

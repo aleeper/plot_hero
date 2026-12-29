@@ -1,3 +1,5 @@
+import { SelectField } from "./components/SelectField";
+import { themes, loadTheme, saveTheme } from "./themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./game/config";
@@ -46,6 +48,7 @@ export default function App() {
   const [activeAnimation, setActiveAnimation] = useState<ActiveAnimation | null>(null);
   const [progressDistance, setProgressDistance] = useState<number | null>(null);
   const [bestScore, setBestScore] = useState(() => localScoreStore.loadBestScore());
+  const [theme, setTheme] = useState(loadTheme);
   const [showSettings, setShowSettings] = useState(false);
   const [showEquationHelp, setShowEquationHelp] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -346,7 +349,11 @@ export default function App() {
   return (
     <div
       className="app-shell"
-      style={{ height: "100vh", padding: "0.85rem 1rem 1rem" }}
+      style={{
+        height: "100vh", padding: "0.85rem 1rem 1rem",
+        "--sky": theme.sky, "--ink": theme.ink,
+        "--accent": theme.accent, "--action": theme.action,
+      } as React.CSSProperties}
     >
       <div
         className="app-root"
@@ -388,7 +395,7 @@ export default function App() {
                   color: "var(--accent-strong)",
                 }}
               >
-                Plot Hero
+                Plot <span>Hero</span>
               </h1>
             </div>
             <div
@@ -454,6 +461,7 @@ export default function App() {
                 }}
                 >
                 <BoardCanvas
+                  theme={theme}
                   bounds={game.bounds}
                   blobs={displayBlobs}
                   markers={displayMarkers}
@@ -472,8 +480,8 @@ export default function App() {
                       minWidth: 118,
                       pointerEvents: "none",
                       borderRadius: 14,
-                      border: "1px solid rgba(244, 255, 177, 0.18)",
-                      background: "rgba(6, 14, 9, 0.82)",
+                      border: "1px solid var(--panel-border)",
+                      background: "var(--ink)",
                       boxShadow: "0 10px 22px rgba(0, 0, 0, 0.22)",
                       padding: "0.6rem 0.75rem",
                       display: "grid",
@@ -693,9 +701,9 @@ export default function App() {
                         key={`${turn.equation}-${index}`}
                         style={{
                           borderRadius: 18,
-                          border: "1px solid rgba(190, 236, 156, 0.14)",
+                          border: "1px solid var(--panel-border)",
                           padding: "0.8rem",
-                          background: "rgba(10, 18, 12, 0.72)",
+                          background: "var(--ink)",
                           display: "grid",
                           gap: "0.2rem",
                         }}
@@ -791,20 +799,30 @@ export default function App() {
               </button>
             </div>
             <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.85rem" }}>
-              <label style={{ display: "grid", gap: "0.35rem" }}>
-                <span>Mode</span>
-                <select
-                  value={game.modeId}
-                  onChange={(event) => handleModeChange(event.target.value)}
-                  disabled={Boolean(activeAnimation)}
-                >
-                  {Object.values(MODE_CONFIGS).map((config) => (
-                    <option key={config.id} value={config.id}>
-                      {config.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Theme"
+                value={theme.id}
+                onChange={(event) => {
+                  const next = themes.find(item => item.id === event.target.value);
+                  if (next) {
+                    setTheme(next);
+                    saveTheme(next);
+                  }
+                }}>
+                {themes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </SelectField>
+              <SelectField
+                label="Mode"
+                value={game.modeId}
+                onChange={(event) => handleModeChange(event.target.value)}
+                disabled={Boolean(activeAnimation)}
+              >
+                {Object.values(MODE_CONFIGS).map((config) => (
+                  <option key={config.id} value={config.id}>
+                    {config.label}
+                  </option>
+                ))}
+              </SelectField>
               <label
                 style={{
                   display: "flex",
@@ -812,8 +830,8 @@ export default function App() {
                   justifyContent: "space-between",
                   gap: "0.75rem",
                   borderRadius: 18,
-                  border: "1px solid rgba(190, 236, 156, 0.16)",
-                  background: "rgba(10, 18, 12, 0.72)",
+                  border: "1px solid var(--panel-border)",
+                  background: "var(--ink)",
                   padding: "0.9rem",
                 }}
               >

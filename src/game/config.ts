@@ -50,7 +50,7 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
   expert: {
     id: "expert",
     label: "Expert",
-    description: "Classic 13 globs plus five blue absorbers and trig support.",
+    description: "Classic 13 globs plus five absorbers and trig support.",
     board: sharedBoard,
     math: {
       allowImplicit: true,

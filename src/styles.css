@@ -1,21 +1,48 @@
 :root {
   font-family: "Avenir Next", "Trebuchet MS", sans-serif;
-  color: #f4f9ec;
-  background:
-    radial-gradient(circle at top, rgba(94, 149, 72, 0.35), transparent 35%),
-    linear-gradient(180deg, #112117 0%, #0a120d 100%);
+  color: white;
+  color-scheme: dark;
+  background: #080f18;
   line-height: 1.4;
   font-weight: 400;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --panel: rgba(12, 22, 15, 0.86);
-  --panel-border: rgba(190, 236, 156, 0.24);
-  --accent: #bde86e;
-  --accent-strong: #f4ffb1;
+  --panel-border: #d1e6ff40;
+  --accent-strong: white;
   --danger: #8dd7ff;
-  --muted: #b6c5b5;
+  --muted: #c3d0e0;
+}
+
+.app-shell {
+  --panel: color-mix(in srgb, var(--sky) 38%, var(--ink));
+  background:
+    radial-gradient(circle, #ffffff0a 1px, transparent 1.4px) 0 0 / 7px 7px,
+    radial-gradient(ellipse at top left, var(--sky), var(--ink) 72%);
+}
+
+h1 {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-weight: 1000;
+  text-transform: uppercase;
+  transform: skew(-10deg) rotate(-2deg);
+  text-shadow: 2px 3px var(--action), 4px 5px var(--ink);
+}
+
+h1 span, .top-bar strong {
+  color: var(--accent) !important;
+}
+
+button[type="submit"] {
+  background: var(--action);
+  font-weight: 800;
+  box-shadow: 0 3px var(--ink);
+}
+
+button[type="submit"]:hover:not(:disabled) {
+  background: var(--action);
+  filter: brightness(1.1);
 }
 
 * {
@@ -36,9 +63,9 @@ select {
 }
 
 button {
-  border: 1px solid rgba(244, 255, 177, 0.2);
-  background: linear-gradient(180deg, rgba(189, 232, 110, 0.18), rgba(106, 143, 58, 0.18));
-  color: #f7ffe2;
+  border: 1px solid var(--panel-border);
+  background: var(--sky);
+  color: white;
   border-radius: 999px;
   padding: 0.7rem 1rem;
   cursor: pointer;
@@ -47,8 +74,8 @@ button {
 
 button:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: rgba(244, 255, 177, 0.5);
-  background: linear-gradient(180deg, rgba(189, 232, 110, 0.28), rgba(106, 143, 58, 0.22));
+  border-color: var(--accent);
+  background: var(--sky);
 }
 
 button:disabled {
@@ -59,9 +86,9 @@ button:disabled {
 input,
 select {
   border-radius: 14px;
-  border: 1px solid rgba(190, 236, 156, 0.26);
-  background: rgba(6, 14, 9, 0.8);
-  color: #f4f9ec;
+  border: 1px solid var(--panel-border);
+  background: var(--ink);
+  color: white;
   padding: 0.8rem 0.9rem;
 }
 
@@ -142,8 +169,8 @@ select {
   min-width: min(320px, calc(100% - 2rem));
   padding: 1.4rem 1.8rem;
   border-radius: 24px;
-  border: 1px solid rgba(244, 255, 177, 0.36);
-  background: rgba(12, 24, 16, 0.9);
+  border: 1px solid var(--panel-border);
+  background: var(--ink);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
   text-align: center;
   display: grid;
@@ -157,7 +184,7 @@ select {
 
 .win-overlay__panel span {
   font-size: 1.1rem;
-  color: #f4f9ec;
+  color: white;
 }
 
 .history-panel,
@@ -186,10 +213,12 @@ select {
 }
 
 .modal-panel {
+  max-height: 90vh;
+  overflow: auto;
   width: min(420px, calc(100vw - 2rem));
   border-radius: 24px;
-  border: 1px solid rgba(244, 255, 177, 0.24);
-  background: rgba(12, 24, 16, 0.95);
+  border: 1px solid var(--panel-border);
+  background: var(--ink);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
   padding: 1rem;
 }
@@ -263,5 +292,43 @@ select {
 @media (max-width: 720px) {
   .equation-row {
     grid-template-columns: 1fr;
+  }
+}
+
+.select-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.select-field__control {
+  position: relative;
+}
+
+.select-field select {
+  appearance: none;
+  width: 100%;
+  padding-right: 3rem;
+}
+
+.select-field svg {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--accent);
+}
+
+.select-field select:disabled + svg {
+  opacity: 0.5;
+}
+
+@media (forced-colors: active) {
+  .select-field select {
+    appearance: auto;
+  }
+
+  .select-field svg {
+    display: none;
   }
 }

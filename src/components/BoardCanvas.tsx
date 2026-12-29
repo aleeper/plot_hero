@@ -1,3 +1,4 @@
+import type { Theme } from "../themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   Blob,
@@ -9,6 +10,7 @@ import type {
 } from "../game/types";
 
 interface BoardCanvasProps {
+  theme: Theme;
   bounds: BoardBounds;
   blobs: Blob[];
   markers: DestroyedMarker[];
@@ -40,7 +42,7 @@ function radiusToPixels(radius: number, bounds: BoardBounds, width: number) {
 
 function drawGrid(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: number, height: number) {
   ctx.save();
-  ctx.strokeStyle = "rgba(210, 232, 193, 0.08)";
+  ctx.strokeStyle = "rgba(220, 235, 255, 0.14)";
   ctx.lineWidth = 1;
 
   for (let x = Math.ceil(bounds.xMin); x <= bounds.xMax; x += 1) {
@@ -64,9 +66,9 @@ function drawGrid(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: num
   ctx.restore();
 }
 
-function drawAxes(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: number, height: number) {
+function drawAxes(labelSize: number, ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: number, height: number) {
   ctx.save();
-  ctx.strokeStyle = "rgba(244, 255, 177, 0.3)";
+  ctx.strokeStyle = "rgba(225, 239, 255, 0.3)";
   ctx.lineWidth = 1.4;
 
   const yAxisTop = worldToCanvas(0, bounds.yMax, bounds, width, height);
@@ -87,9 +89,9 @@ function drawAxes(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: num
   const xMajorTicks = [-10, -5, 5, 10];
   const yMajorTicks = [-8, -5, 5, 8];
 
-  ctx.strokeStyle = "rgba(244, 255, 177, 0.55)";
+  ctx.strokeStyle = "rgba(225, 239, 255, 0.55)";
   ctx.fillStyle = "rgba(244, 249, 236, 0.82)";
-  ctx.font = '12px "Avenir Next", "Trebuchet MS", sans-serif';
+  ctx.font = `600 ${labelSize}px "Avenir Next", "Trebuchet MS", sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
 
@@ -102,7 +104,8 @@ function drawAxes(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: num
     ctx.stroke();
 
     if (Math.abs(x) === 10) {
-      ctx.fillText(String(x), point.x, origin.y + 12);
+      const inset = ctx.measureText(String(x)).width / 2 + 5;
+      ctx.fillText(String(x), Math.max(inset, Math.min(width - inset, point.x)), origin.y + 12);
     }
   }
 
@@ -125,9 +128,48 @@ function drawAxes(ctx: CanvasRenderingContext2D, bounds: BoardBounds, width: num
   ctx.restore();
 }
 
+// Draw in units of the collision radius. Decorations never enter the game model.
+function drawSymbol(ctx: CanvasRenderingContext2D, motif: Theme["motif"] | "blocker") {
+  ctx.fillStyle = "white";
+  if (motif === "blocker") {
+    ctx.fillRect(-0.6, -0.15, 1.2, 0.3);
+  } else if (motif === "star") {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const angle = i * Math.PI / 5;
+      const r = i % 2 ? 0.33 : 0.75;
+      ctx.lineTo(Math.sin(angle) * r, -Math.cos(angle) * r);
+    }
+    ctx.fill();
+  } else if (motif === "ornament") {
+    ctx.fillStyle = "#ffe299";
+    ctx.fillRect(-0.32, -1.23, 0.64, 0.28);
+    ctx.fillRect(-0.98, -0.11, 1.96, 0.22);
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(-0.36, -0.45, 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = "#1b102e";
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * 0.1, 0);
+      ctx.lineTo(side * 0.68, -0.42);
+      ctx.lineTo(side * 0.52, 0.1);
+      ctx.fill();
+    }
+    if (motif === "pumpkin") {
+      ctx.beginPath();
+      ctx.arc(0, 0.23, 0.46, 0, Math.PI);
+      ctx.fill();
+    }
+  }
+}
+
 function drawBlob(
   ctx: CanvasRenderingContext2D,
   blob: Blob,
+  theme: Theme,
   bounds: BoardBounds,
   width: number,
   height: number,
@@ -144,13 +186,9 @@ function drawBlob(
     radius,
   );
 
-  if (blob.kind === "target") {
-    gradient.addColorStop(0, "rgba(233, 255, 166, 1)");
-    gradient.addColorStop(1, "rgba(80, 188, 81, 0.92)");
-  } else {
-    gradient.addColorStop(0, "rgba(183, 233, 255, 1)");
-    gradient.addColorStop(1, "rgba(53, 121, 207, 0.94)");
-  }
+  const target = blob.kind === "target";
+  gradient.addColorStop(0, target ? theme.highlight : "#96ccff");
+  gradient.addColorStop(1, target ? theme.target : theme.blocker);
 
   ctx.save();
   ctx.fillStyle = gradient;
@@ -158,8 +196,11 @@ function drawBlob(
   ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = blob.kind === "target" ? "rgba(241,255,186,0.65)" : "rgba(214,239,255,0.75)";
+  ctx.strokeStyle = "#ffffffcb";
   ctx.stroke();
+  ctx.translate(center.x, center.y);
+  ctx.scale(radius, radius);
+  drawSymbol(ctx, target ? theme.motif : "blocker");
   ctx.restore();
 }
 
@@ -252,6 +293,7 @@ function drawSegments(
     shadowBlur?: number;
     shadowColor?: string;
     globalAlpha?: number;
+    tinsel?: boolean;
   },
 ) {
   if (progressDistance === null || progressDistance <= 0) {
@@ -266,7 +308,7 @@ function drawSegments(
   ctx.globalAlpha = style.globalAlpha ?? 1;
 
   let remaining = progressDistance;
-  let hasStroke = false;
+  let previous: Point | undefined;
   ctx.beginPath();
 
   for (const segment of segments) {
@@ -285,21 +327,31 @@ function drawSegments(
       };
     }
 
-    ctx.moveTo(from.x, from.y);
+    if (previous?.x !== from.x || previous.y !== from.y) {
+      ctx.moveTo(from.x, from.y);
+    }
     ctx.lineTo(to.x, to.y);
-    hasStroke = true;
+    previous = to;
 
     remaining -= segment.length;
   }
 
-  if (hasStroke) {
+  if (previous) {
+    ctx.lineJoin = "round";
     ctx.stroke();
+    if (style.tinsel) {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([1, 4]);
+      ctx.stroke();
+    }
   }
-
   ctx.restore();
 }
 
 export function BoardCanvas({
+  theme,
   bounds,
   blobs,
   markers,
@@ -312,6 +364,15 @@ export function BoardCanvas({
 }: BoardCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [devicePixelRatio, setDevicePixelRatio] = useState(() => window.devicePixelRatio || 1);
+  const [displayWidth, setDisplayWidth] = useState(width);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const observer = new ResizeObserver(([entry]) => setDisplayWidth(entry.contentRect.width));
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+
   const activeExplosions = useMemo(
     () => new Set(activeExplosionIds),
     [activeExplosionIds],
@@ -358,17 +419,19 @@ export function BoardCanvas({
     ctx.clearRect(0, 0, width, height);
 
     const background = ctx.createLinearGradient(0, 0, 0, height);
-    background.addColorStop(0, "#172c1e");
-    background.addColorStop(1, "#09110b");
+    background.addColorStop(0, theme.sky);
+    background.addColorStop(1, theme.ink);
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, width, height);
 
     drawGrid(ctx, bounds, width, height);
-    drawAxes(ctx, bounds, width, height);
+    const labelSize = Math.max(13, Math.min(36, 11 * width / displayWidth));
+    drawAxes(labelSize, ctx, bounds, width, height);
 
     for (const graph of projectedStoredGraphs) {
       drawSegments(ctx, graph.renderedSegments, graph.visibleDistance, {
-        strokeStyle: "rgba(255, 176, 86, 0.95)",
+        strokeStyle: theme.accent,
+        tinsel: theme.tinsel,
         lineWidth: 1.6,
         shadowBlur: 0,
         globalAlpha: 0.72,
@@ -376,10 +439,11 @@ export function BoardCanvas({
     }
 
     drawSegments(ctx, projectedActiveSegments, activeProgressDistance, {
-      strokeStyle: "#ffd86b",
+      strokeStyle: theme.accent,
+      tinsel: theme.tinsel,
       lineWidth: 2.2,
       shadowBlur: 12,
-      shadowColor: "rgba(255, 216, 107, 0.55)",
+      shadowColor: theme.accent,
     });
 
     for (const marker of markers) {
@@ -387,7 +451,7 @@ export function BoardCanvas({
     }
 
     for (const blob of blobs) {
-      drawBlob(ctx, blob, bounds, width, height);
+      drawBlob(ctx, blob, theme, bounds, width, height);
     }
 
     for (const marker of markers) {
@@ -396,6 +460,8 @@ export function BoardCanvas({
       }
     }
   }, [
+    theme,
+    displayWidth,
     activeExplosions,
     backingSize.height,
     backingSize.width,
@@ -419,8 +485,9 @@ export function BoardCanvas({
         width: "100%",
         height: "auto",
         display: "block",
+        cursor: "crosshair",
         borderRadius: 24,
-        border: "1px solid rgba(190, 236, 156, 0.2)",
+        border: "1px solid var(--panel-border)",
         boxShadow: "0 30px 60px rgba(0, 0, 0, 0.38)",
       }}
     />
