@@ -28,7 +28,8 @@ The built files will be written to `dist/`, ready for GitHub Pages or any static
 ## Usage statistics
 
 The game runs with analytics off when no endpoint is configured.
-See [Worker setup and private reporting](worker/README.md) for local testing and Cloudflare deployment.
+See the [analytics design](worker/ANALYTICS.md) for what the counts mean and
+[Worker setup](worker/README.md) for deployment and private reporting.
 
 ## Configuration
 

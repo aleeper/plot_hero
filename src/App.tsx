@@ -867,35 +867,36 @@ export default function App() {
                   padding: "0.9rem",
                 }}
               >
-                <span style={{ display: "grid", gap: "0.25rem" }}>
-                  <strong>Show FPS Overlay</strong>
-                  <span style={{ color: "var(--muted)", fontSize: "0.95rem" }}>
-                    Display a small diagnostics panel on the plot.
-                  </span>
-                </span>
+                <strong>Show Diagnostics Panel</strong>
                 <input
                   type="checkbox"
                   checked={showDiagnostics}
                   onChange={(event) => setShowDiagnostics(event.target.checked)}
                 />
               </label>
-              {ANALYTICS_ENDPOINT ? (
-                <label style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
-                  <input
-                    type="checkbox"
-                    checked={usageStatsEnabled}
-                    onChange={(event) => {
-                      const enabled = event.target.checked;
-                      setUsageStatsEnabled(enabled);
-                      saveUsageStatsPreference(enabled);
-                      if (!enabled) {
-                        boardAnalytics.current.disable();
-                      }
-                    }}
-                  />
-                  Share usage statistics
-                </label>
-              ) : null}
+              <label style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(ANALYTICS_ENDPOINT) && usageStatsEnabled}
+                  disabled={!ANALYTICS_ENDPOINT}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setUsageStatsEnabled(enabled);
+                    saveUsageStatsPreference(enabled);
+                    if (!enabled) {
+                      boardAnalytics.current.disable();
+                    }
+                  }}
+                />
+                <span>
+                  Share gameplay statistics
+                  {!ANALYTICS_ENDPOINT ? (
+                    <small style={{ display: "block", color: "var(--muted)" }}>
+                      Reporting is unavailable here.
+                    </small>
+                  ) : null}
+                </span>
+              </label>
               <a href={`${import.meta.env.BASE_URL}privacy.html`} style={{ color: "var(--accent-strong)" }}>
                 Privacy notice
               </a>

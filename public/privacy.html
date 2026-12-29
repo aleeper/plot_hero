@@ -5,24 +5,59 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Privacy | Plot Hero</title>
     <style>
-      body { margin: 2rem auto; max-width: 40rem; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; }
+      :root {
+        color-scheme: dark;
+        font: 1rem/1.6 "Avenir Next", "Trebuchet MS", sans-serif;
+        color: #fff;
+        background: #080f24;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: clamp(1rem, 6vw, 4rem) 1rem;
+        background:
+          radial-gradient(circle, #ffffff0a 1px, transparent 1.4px) 0 0 / 7px 7px,
+          radial-gradient(ellipse at top left, #193961, #080f24 72%);
+      }
+
+      main {
+        max-width: 39rem;
+        margin: 0 auto;
+        padding: clamp(1.25rem, 5vw, 2.5rem);
+        border: 1px solid #d1e6ff40;
+        border-radius: 24px;
+        background: #0f1f3b;
+      }
+
+      a { color: #ffda62; text-underline-offset: 0.2em; }
+
+      a:focus-visible {
+        outline: 2px solid #ffda62;
+        outline-offset: 4px;
+      }
+
+      h1 {
+        margin: 0.6rem 0 0;
+        font: clamp(2.25rem, 8vw, 3.5rem)/1.1 Impact, "Arial Black", sans-serif;
+        text-transform: uppercase;
+      }
+
+      p { margin: 1rem 0 0; color: #dbe7f6; }
+      strong { color: #fff; }
     </style>
   </head>
   <body>
     <main>
       <a href="./">Back to Plot Hero</a>
       <h1>Privacy</h1>
-      <p>Plot Hero is playable without an account. Your best score and preferences are saved in this browser.</p>
-      <p>When usage statistics are enabled, Plot Hero sends the game mode when the first shot is accepted.
-        On a win, it also sends the final shot count, targets hit and elapsed time. We use these statistics
-        to understand how often the game is played.</p>
-      <p>Cloudflare handles these requests and uses network information to determine an approximate country.
-        Plot Hero stores private daily totals grouped by UTC day, country and mode. Its analytics database
-        stores no individual events, equations, IP addresses, player identifiers or student information.
-        These totals are kept for tracking adoption over time.</p>
-      <p>To turn off reporting in this browser, open Settings and uncheck <strong>Share usage statistics</strong>.
-        The setting appears when reporting is available. You can keep playing and saving local high scores
-        with reporting turned off.</p>
+      <p>Play without an account. Your equations, best score, and preferences stay in this browser.</p>
+      <p>We use optional gameplay statistics to understand how Plot Hero is used. We keep aggregate
+        statistics about game activity, including mode and approximate country.</p>
+      <p>To turn reporting off, open Settings and uncheck <strong>Share gameplay statistics</strong>.
+        You can keep playing and saving high scores.</p>
     </main>
   </body>
 </html>

@@ -1,20 +1,6 @@
 # Plot Hero analytics
 
-Plot Hero sends a start on the first accepted equation shot on a board, including a miss.
-A completion is recorded when the game accepts a winning shot. A one-shot win sends both events.
-Opening the game, changing settings, submitting an invalid equation and replacing an untouched board
-send nothing. **New board** and a mode change discard the old board's analytics state.
-Undo does not start a new board and replaying a winning shot after undo does not send another
-completion. The first win's totals use the final game state after any earlier undos, including
-misses and excluding undone shots. Elapsed whole seconds run from the first accepted shot to the
-winning shot, including pauses, capped at seven days. The Worker accepts up to 10,000 shots and
-requires the completed target count for the mode.
-
-Reports use the UTC day and country at each event's arrival. Missing country and Cloudflare's
-special Tor code are grouped under `XX`. Starts and completions for a board can land in
-different buckets, including across UTC midnight. Count games, not unique players. The counts are
-approximate because requests can fail or be blocked, and a public endpoint accepts fabricated events.
-CORS limits cooperating browsers to the configured origin. There are no retries or replay queues.
+See the [analytics design](ANALYTICS.md) for event definitions, stored fields, and reporting limits.
 
 ## Local setup and verification
 
@@ -102,7 +88,7 @@ contents of [counts.sql](counts.sql) in its console.
 npm run wrangler -- d1 execute ANALYTICS_DB --env production --remote --command "$(cat counts.sql)"
 ```
 
-Players can turn off **Share usage statistics** in Settings. The preference is saved in the
+Players can turn off **Share gameplay statistics** in Settings. The preference is saved in the
 browser. Turning it off during a board also suppresses that board's completion. Turning it on applies
 to the next board's first accepted shot. To disable reporting site-wide, delete the GitHub Actions
 variable and rebuild Pages. To stop writes immediately, set production `COLLECTION_ENABLED` to
