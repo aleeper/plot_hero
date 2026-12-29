@@ -10,6 +10,7 @@ import {
   createGameState,
   remainingTargetCount,
   restartGame,
+  scoreForHitCount,
   undoLastShot,
 } from "./game/engine";
 import { localScoreStore } from "./game/storage";
@@ -20,6 +21,7 @@ interface ActiveAnimation {
   settleMs: number;
   segments: PlotSegment[];
   stopDistance: number;
+  sourceScore: number;
   sourceBlobs: Blob[];
   sourceStoredGraphs: StoredGraph[];
   sourceMarkers: DestroyedMarker[];
@@ -67,7 +69,7 @@ export default function App() {
   useEffect(() => {
     if (!activeAnimation) {
       setProgressDistance(null);
-      if (!gameWon) {
+      if (!gameWon || activeAnimation) {
         focusEquationInputAtEnd();
       }
       return;
@@ -106,7 +108,7 @@ export default function App() {
   }, [activeAnimation]);
 
   useEffect(() => {
-    if (!gameWon) {
+    if (!gameWon || activeAnimation) {
       return;
     }
 
@@ -116,7 +118,7 @@ export default function App() {
       localScoreStore.saveBestScore(nextRecord);
       setBestScore(nextRecord);
     }
-  }, [game.modeId, game.score, gameWon]);
+  }, [activeAnimation, game.modeId, game.score, gameWon]);
 
   useEffect(() => {
     if (!showEquationHelp && !showSettings) {
@@ -200,6 +202,8 @@ export default function App() {
         : [],
     [activeAnimation, flashedDistance, game.shotCount, progressDistance],
   );
+  const liveShotScore = scoreForHitCount(explodedIds.size);
+  const displayScore = activeAnimation ? activeAnimation.sourceScore + liveShotScore : game.score;
   const displayBlobs = activeAnimation
     ? activeAnimation.sourceBlobs.filter((blob) => !explodedIds.has(blob.id))
     : game.blobs;
@@ -296,6 +300,7 @@ export default function App() {
         settleMs: mode.presentation.postShotPauseMs,
         segments: plotted.segments,
         stopDistance: plotted.stopDistance || plotted.totalLength,
+        sourceScore: game.score,
         sourceBlobs: game.blobs,
         sourceStoredGraphs: game.storedGraphs,
         sourceMarkers: game.destroyedMarkers,
@@ -408,7 +413,7 @@ export default function App() {
             >
               <div style={{ display: "grid", gap: "0.15rem", textAlign: "right", minWidth: 105 }}>
                 <strong style={{ fontSize: "1.45rem", color: "var(--accent-strong)" }}>
-                  {game.score}
+                  {displayScore}
                 </strong>
                 <span style={{ color: "var(--muted)" }}>Score</span>
               </div>
@@ -524,7 +529,7 @@ export default function App() {
               }}
             >
               <form onSubmit={handleSubmit}>
-                <label style={{ display: "grid", gap: "0.35rem" }}>
+                <div style={{ display: "grid", gap: "0.35rem" }}>
                   <span
                     style={{
                       display: "flex",
@@ -534,7 +539,7 @@ export default function App() {
                     }}
                   >
                     <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                      Equation
+                      <label htmlFor="equation-input">Equation</label>
                       <button
                         type="button"
                         aria-label="Show sample equations"
@@ -574,7 +579,7 @@ export default function App() {
                       alignItems: "center",
                     }}
                   >
-                    <input
+                    <input id="equation-input"
                       ref={equationInputRef}
                       value={equationInput}
                       onChange={(event) => handleEquationInputChange(event.target.value)}
@@ -586,7 +591,7 @@ export default function App() {
                       Plot equation
                     </button>
                   </div>
-                </label>
+                </div>
               </form>
             </section>
           </div>
@@ -709,7 +714,9 @@ export default function App() {
                         }}
                       >
                         <span style={{ color: "var(--muted)" }}>
-                          Turn {game.turns.length - index} | Hits: {turn.targetHits} | Points: {turn.shotScore}
+                          Turn {game.turns.length - index} | Hits:{" "}
+                          {index === 0 && activeAnimation ? explodedIds.size : turn.targetHits} | Points:{" "}
+                          {index === 0 && activeAnimation ? liveShotScore : turn.shotScore}
                         </span>
                         <strong style={{ wordBreak: "break-word" }}>{turn.equation}</strong>
                       </div>

@@ -43,7 +43,7 @@ function snapshotFromState(state: GameState): GameSnapshot {
   return cloneSnapshot(state);
 }
 
-function scoreForHitCount(hitCount: number) {
+export function scoreForHitCount(hitCount: number) {
   return hitCount <= 0 ? 0 : 2 ** hitCount - 1;
 }
 
