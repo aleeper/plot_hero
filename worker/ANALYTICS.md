@@ -1,40 +1,75 @@
 # Analytics design
 
-Plot Hero measures game adoption by UTC day, approximate country, U.S. state when available, and mode.
-See the [setup and reporting guide](README.md) for the private query and deployment controls.
+Plot Hero measures game adoption and where play slows down by UTC day, approximate country,
+U.S. state when available, and mode. See the [setup and reporting guide](README.md) for the private
+report, local verification, and rollout steps.
 
 ## What we collect
 
-| Event | When it fires | Fields sent |
+| Event | When it fires | Fields sent alongside event type and mode |
 | --- | --- | --- |
-| Start | First accepted shot on a board, including a miss | Event type and mode |
-| Completion | First winning shot on that board | Event type, mode, final shots, targets hit, elapsed whole seconds |
+| Page visit | On each game page load, including refreshes | None |
+| New board | When the player clicks **New board** | Previous board status and, for an in-progress board, accepted attempts and targets left |
+| Mode change | When the player selects a different mode | None. Counts are attributed to the destination mode |
+| Start | First accepted shot on a board, including a miss | Theme in use for that shot |
+| Milestones | When an accepted shot first reaches one or more tracked milestones | Reached milestones |
+| Completion | First winning shot on a board | Final shots, targets hit, elapsed whole seconds |
+| Theme switch | When the player selects a different theme | Destination theme |
 
-An untouched board and rejected equations generate zero events. A one-shot win sends both.
-Undo preserves the board's start and completion markers. Final shots include misses and exclude
-undone shots. New boards and mode changes reset the markers. Elapsed time runs from the first
-accepted shot to the winning shot, includes pauses, and caps at seven days.
-Reporting is on by default when configured. Opting out mid-board suppresses its completion.
+Each document load can register one page visit. Rerenders, mode changes, and restoring a page
+from the browser's back/forward cache do not add visits. Switching modes creates a fresh board
+without counting a **New board** click. Loading a board, resetting it, and rejecting an equation
+do not start a game.
+
+A reset is **untouched** if the board has never accepted a shot, **won** if it currently has no
+targets left, and **in progress** otherwise. Undo restores targets without erasing accepted
+attempts. Undoing the only shot still leaves an in-progress board, and undoing a win makes the
+board in progress until it is won again. The in-progress reset summary uses lifetime accepted
+attempts, capped at 10,000, and the current number of targets left after any undo.
+
+Each board can reach each of the 3, 6, and 10 accepted-attempt milestones and the 8, 4, and 1
+remaining-target milestones once. Misses and shots later undone count toward the attempt milestones.
+A shot can reach several target thresholds at once. Undo preserves the start, milestone, and
+completion markers. New boards and mode changes clear them. Completion shots include misses and
+exclude undone shots. Completion time runs from the first accepted shot to the winning shot,
+includes pauses, and caps at seven days.
+
+Reporting is on by default when configured. Opting out suppresses page visits, reset clicks,
+mode changes, theme switches, and play events. A board whose first accepted shot happened while
+reporting was off, or whose reporting was turned off mid-play, stays excluded from subsequent
+milestone, completion, and reset reporting. Re-enabling reporting allows new opted-in actions,
+including an untouched reset and the next board's first accepted shot. It does not send an
+earlier visit or replay any events.
 
 The Worker uses its own clock and Cloudflare's IP-based country and region for each request.
-Missing country and Tor map to `XX`. U.S. requests can include a state or D.C. code. Missing
-or unrecognized state codes and historical U.S. totals appear as **Unknown state**. Each D1 row
-contains start and completion counts and sums of completed shots,
-targets, and elapsed seconds. The [Worker](src/index.ts) validates event fields, including the
-10,000-shot limit and the expected target count for a win. Cloudflare processes network information
-for delivery and location lookup. Equations, individual shots, IP addresses, player identifiers, and student information
-are excluded from analytics storage. Worker logs, traces, and Issues are disabled. Aggregates have
-no expiry.
+Missing country and Tor map to `XX`. U.S. requests can include a state or D.C. code. Missing or
+unrecognized state codes and historical U.S. totals appear as **Unknown state**. D1 holds daily
+game counts and sums, plus daily theme counts for the same dimensions. The Worker validates the
+event fields, numeric bounds, themes, and milestones before incrementing aggregates. Cloudflare
+processes network information for delivery and location lookup. Equations, individual shots,
+IP addresses, player identifiers, and student information are excluded from analytics storage.
+Worker logs, traces, and Issues are disabled. Aggregates have no expiry.
 
-## What we can infer
+## How to read the counts
 
-- Compare approximate play volume and trends across days, countries, U.S. states, and modes.
+- Visits measure page loads. Refreshes and multiple tabs can contribute multiple visits for one
+  player. A visit has the mode displayed at load. A reset uses the departing board's mode.
+  Closing, refreshing, and changing modes do not count as **New board** clicks.
+- Reset averages divide the summed accepted attempts and targets left by the in-progress reset
+  count. They describe players who clicked **New board** with an unfinished board.
+- Compare milestone counts within a mode over a stable reporting period to see how far play
+  typically gets. Target milestones overlap, and each is a cumulative count of boards reaching
+  that threshold. Starts with milestone tracking use starts from the updated client, which
+  also reports the starting theme. Historical and older-client starts still appear in the
+  overall start totals.
+- Each event is counted independently. A board can span days or locations, and one event may
+  arrive when another fails. Milestone-to-start and completion-to-start ratios compare event
+  volumes. They cannot match a specific start to an outcome.
+- Theme starts measure the theme at the first accepted shot. Switches count selections of
+  the destination theme, including multiple switches by the same player.
 - Divide completed-shot or elapsed-second totals by completions to estimate averages for wins.
-  Sum both the totals and completions before dividing across buckets. Targets hit currently equals
-  the number of targets on a won board.
-- Starts and completions are independent counts. A board can cross UTC midnight or change country
-  between events. The completion-to-start ratio describes event volume, and a true completion rate
-  would require matching starts to outcomes.
+  Sum the totals and completions before dividing across buckets. Targets hit equals the number
+  of targets on a won board.
 - The counts leave unique players, repeat play, and classroom usage unmeasured. Browsers can opt
   out or lose requests, and the public endpoint can accept fabricated events. Treat totals as
   directional estimates. The client drops failed requests without retrying.

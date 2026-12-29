@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { MODE_CONFIGS } from "../src/game/config.ts";
+import { themes } from "../src/themes.ts";
 
 const { values } = parseArgs({
   options: { local: { type: "boolean" }, days: { type: "string", default: "30" } },
@@ -36,10 +38,18 @@ function readRows(query) {
   return result.results;
 }
 
-const hasState = readRows("PRAGMA table_info(daily_game_counts)").some(({ name }) => name === "us_state");
+const columns = new Set(readRows("PRAGMA table_info(daily_game_counts)").map(({ name }) => name));
+const hasState = columns.has("us_state");
+const hasDropoff = columns.has("visits");
+const dropoffFields = [
+  "visits", "mode_changes", "resets_untouched", "resets_in_progress", "resets_won",
+  "reset_attempts", "reset_remaining", "attempts_3", "attempts_6", "attempts_10",
+  "remaining_8", "remaining_4", "remaining_1",
+];
 const query = `
   WITH period AS (
-    SELECT * FROM daily_game_counts WHERE day BETWEEN '${firstDay}' AND '${lastDay}'
+    SELECT * FROM daily_game_counts
+    WHERE day BETWEEN '${firstDay}' AND '${lastDay}' AND (starts > 0 OR completions > 0)
   )
   SELECT 'day' AS dimension, day AS label, SUM(starts) AS starts, SUM(completions) AS completions,
          SUM(completed_shots) AS shots, SUM(completed_elapsed_seconds) AS seconds
@@ -56,6 +66,23 @@ const query = `
     FROM period WHERE country = 'US' GROUP BY us_state
   ` : ""};
 `;
+
+const dropoff = hasDropoff ? readRows(`
+  WITH themed AS (
+    SELECT mode, SUM(starts) AS starts FROM daily_theme_counts
+    WHERE day BETWEEN '${firstDay}' AND '${lastDay}' GROUP BY mode
+  )
+  SELECT game.mode, COALESCE(themed.starts, 0) AS tracked_starts,
+         ${dropoffFields.map((key) => `SUM(game.${key}) AS ${key}`).join(", ")}
+  FROM daily_game_counts AS game LEFT JOIN themed USING (mode)
+  WHERE day BETWEEN '${firstDay}' AND '${lastDay}'
+  GROUP BY game.mode ORDER BY game.mode;
+`) : [];
+const themeCounts = hasDropoff ? readRows(`
+  SELECT theme, SUM(starts) AS starts, SUM(switches) AS switches
+  FROM daily_theme_counts WHERE day BETWEEN '${firstDay}' AND '${lastDay}'
+  GROUP BY theme ORDER BY starts DESC, switches DESC, theme;
+`) : [];
 
 const rows = readRows(query);
 const daily = new Map(rows.filter((row) => row.dimension === "day")
@@ -104,6 +131,55 @@ function chart(title, labelHeader, rows, labelFor = (label) => label) {
     </section>`;
 }
 
+function countTable(title, labelHeader, rows, labelFor, fields) {
+  return `
+    <section>
+      <h2>${title}</h2>
+      <div class="table-scroll">
+        <table class="counts" aria-label="${title}">
+          <thead><tr><th scope="col">${labelHeader}</th>${fields.map(([label]) =>
+            `<th scope="col">${label}</th>`).join("")}</tr></thead>
+          <tbody>${rows.map((row) => `<tr>
+            <th scope="row">${escapeHtml(labelFor(row))}</th>
+            ${fields.map(([, valueFor]) => `<td>${valueFor(row)}</td>`).join("")}
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </section>`;
+}
+
+const modeLabel = (mode) => MODE_CONFIGS[mode]?.label ?? mode;
+const count = (key) => (row) => number.format(row[key]);
+const resetAverage = (key) => (row) => row.resets_in_progress
+  ? decimal.format(row[key] / row.resets_in_progress)
+  : "—";
+const visits = dropoff.reduce((sum, row) => sum + row.visits, 0);
+const dropoffReport = hasDropoff ? `
+  ${dropoff.length ? countTable("Page visits and board resets", "Mode", dropoff, (row) => modeLabel(row.mode), [
+    ["Page visits", count("visits")],
+    ["Mode changes in", count("mode_changes")],
+    ["New board clicks", (row) => number.format(row.resets_untouched + row.resets_in_progress + row.resets_won)],
+    ["Untouched", count("resets_untouched")],
+    ["In progress", count("resets_in_progress")],
+    ["Won", count("resets_won")],
+    ["Avg. attempts at in-progress reset", resetAverage("reset_attempts")],
+    ["Avg. targets left at in-progress reset", resetAverage("reset_remaining")],
+  ]) : ""}
+  ${dropoff.length ? countTable("Milestone reach by mode", "Mode", dropoff, (row) => modeLabel(row.mode), [
+    ["Starts with milestone tracking", count("tracked_starts")],
+    ["3 attempts", count("attempts_3")],
+    ["6 attempts", count("attempts_6")],
+    ["10 attempts", count("attempts_10")],
+    ["≤8 targets left", count("remaining_8")],
+    ["≤4 targets left", count("remaining_4")],
+    ["≤1 target left", count("remaining_1")],
+  ]) : ""}
+  ${themeCounts.length ? countTable("Theme usage", "Theme", themeCounts,
+    (row) => themes.find(({ id }) => id === row.theme)?.name ?? row.theme, [
+      ["Board starts", count("starts")], ["Switches to theme", count("switches")],
+    ]) : ""}
+` : "<section>Visit, reset, milestone, and theme counts are unavailable before the drop-off migration.</section>";
+
 function stat(label, value) {
   return `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 }
@@ -134,6 +210,8 @@ const report = `<!doctype html>
   th, td { border-bottom: 1px solid #e8edf4; padding: .25rem .35rem; text-align: left; }
   tbody th { font-weight: 500; white-space: nowrap; }
   td { width: 36%; }
+  .table-scroll { overflow-x: auto; }
+  .counts td { width: auto; }
   .measure { display: flex; align-items: center; gap: .4rem; }
   .measure > :last-child { min-width: 3ch; text-align: right; }
   .track { flex: 1; height: .52rem; background: #e8edf4; border-radius: 6px; overflow: hidden; }
@@ -152,6 +230,7 @@ const report = `<!doctype html>
     <p>${source} · ${firstDay} to ${lastDay} UTC</p>
   </header>
   <dl>
+    ${hasDropoff ? stat("Page visits", number.format(visits)) : ""}
     ${stat("Starts", number.format(totals.starts))}
     ${stat("Completions", number.format(totals.completions))}
     ${stat("Average shots per win", perWin(totals.shots))}
@@ -163,9 +242,11 @@ const report = `<!doctype html>
       ${chart("By country", "Country", groups("country"), (code) =>
         code === "XX" ? "Unknown" : countryNames.of(code))}
       ${chart("By U.S. state", "State", groups("us_state"), (code) => code || "Unknown state")}
-      ${chart("By mode", "Mode", groups("mode"), (mode) => mode[0].toUpperCase() + mode.slice(1))}
-    </div>` : "<section>No game events were recorded in this period.</section>"}
-  <footer>Counts are approximate. Starts and completions are counted independently.</footer>
+      ${chart("By mode", "Mode", groups("mode"), modeLabel)}
+    </div>` : "<section>No starts or completions were recorded in this period.</section>"}
+  ${dropoffReport}
+  <footer>Counts are approximate. Starts, completions, and milestones are recorded independently.
+    Drop-off and theme counts cover the updated client only.</footer>
 </main>
 </html>
 `;

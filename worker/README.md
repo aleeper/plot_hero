@@ -20,13 +20,29 @@ Start the game from the repository root with the loopback-only development endpo
 VITE_LOCAL_ANALYTICS_URL=http://127.0.0.1:8787/events npm run dev -- --host 127.0.0.1 --port 4173
 ```
 
-Before the first test, run the private query below with `--local` and verify a fresh database is
-empty. Open a board, reset it untouched and submit an invalid equation. The query should still be
-empty. Play one board to a win. Expect one start and one completion for that mode and the
-emulator's country (or `XX` if missing), with the displayed shot count and 13 targets.
-Undo the final shot and win again to verify the totals
-stay the same. Turn reporting off in Settings and finish another board to verify that local high
-scores still work. Test counters stay in the local D1 emulator under `worker/.wrangler/`.
+Use a fresh local database for controlled counts. Generate the private report with `--local`
+before play and confirm it is empty. Then check the following.
+
+1. Load the game, refresh once, and click **New board** on an untouched board. Expect two visits
+   and one untouched reset in Normal mode, with zero starts. Submit an invalid equation and reset
+   again. Only the untouched reset count should increase.
+2. On the next board, accept three shots, undo one, and click **New board**. Expect one start, one
+   reach of the three-attempt milestone, and one in-progress reset with three attempts. The reset
+   uses the targets left after undo.
+3. Win a board. Expect one completion and a count at each target milestone for that board. If a
+   shot crosses multiple thresholds, each gets one count. Undo and replay the winning shot.
+   The completion and target milestone counts should stay the same. A reset after undoing the
+   win is in progress until the board is won again.
+4. Select a different mode and a different theme. Expect separate mode-change and destination
+   theme-switch counts. The next started board contributes to the theme in use when the first
+   shot is accepted.
+5. Open a second tab, turn off reporting there, and play and refresh the first tab. Confirm
+   the checkbox syncs and the counts stay fixed after opting out. Local high scores still work.
+
+To verify the upgrade, seed known totals on a database at migration `0002`. Apply `0003` locally
+and confirm the country, U.S. state, start, and completion totals match the earlier report,
+with the new counters at zero. Test counters stay in the local D1 emulator under
+`worker/.wrangler/`. Use a separate checkout if you already have local data you want to keep.
 
 ## Cloudflare setup
 
@@ -76,6 +92,16 @@ curl -i -X OPTIONS 'https://plot-hero-analytics.adamleeper-cloudflare.workers.de
 Expect HTTP 204 and `Access-Control-Allow-Origin: https://www.adamleeper.com`. Repeat with
 `Origin: http://127.0.0.1:4173` and expect HTTP 403.
 
+## Drop-off and theme rollout
+
+The drop-off and theme counters, report, and privacy notice have been verified locally. Production
+still uses the U.S. state schema and the earlier client. After rollout approval, apply migration
+`0003_dropoff_and_themes.sql` remotely, deploy the Worker, then publish the updated Pages game and
+privacy notice together. The additive migration preserves the historical totals and the Worker
+accepts old start and completion payloads during the transition. The new counters have no
+historical backfill. After the Pages release, verify the new counts in the private production
+report with controlled play.
+
 ## Enable reporting and query counts
 
 After local verification and the read-only production checks, set the public
@@ -95,20 +121,25 @@ npm --prefix worker run report -- --days 90
 ```
 
 Open `worker/.wrangler/usage.html`. It shows the last 30 UTC days by default, with a daily
-chart, country, U.S. state, and mode breakdowns, and averages for completed games. Rerun the command
-to refresh it. The script reads D1 and writes an HTML file on your machine. Add `--local`
-to report on emulator data instead and write `usage-local.html`.
+chart, country, U.S. state, and mode breakdowns, and averages for completed games. Once migration
+`0003` is present, it also shows page visits, **New board** outcomes, average attempts and targets
+left at in-progress resets, milestone reach by mode, and theme usage. Rerun the command to refresh it.
+The script reads D1 and writes an HTML file on your machine. Add `--local` to report on emulator
+data and write `usage-local.html`.
 
 Run this authenticated query from `worker/`, or open D1 in the Cloudflare dashboard and run the
-contents of [counts.sql](counts.sql) in its console.
+contents of [counts.sql](counts.sql) in its console after applying migration `0003`. Theme counts
+are available in the report and in the `daily_theme_counts` aggregate table.
 
 ```sh
 npm run wrangler -- d1 execute ANALYTICS_DB --env production --remote --command "$(cat counts.sql)"
 ```
 
 Players can turn off **Share anonymous gameplay statistics** in Settings. The browser saves the preference
-and applies it across open game tabs. Turning it off during a board suppresses that board's completion.
-Turning it on applies to the next board's first accepted shot. To disable reporting site-wide, delete the GitHub Actions
+and applies it across open game tabs. Turning it off during play suppresses further events
+about the current board even if reporting is re-enabled before the board ends. After re-enabling,
+other new opted-in actions can report immediately, including the next board's first accepted shot.
+Earlier visits and other suppressed events are never replayed. To disable reporting site-wide, delete the GitHub Actions
 variable and rebuild Pages. To stop writes immediately, set production `COLLECTION_ENABLED` to
 `"false"` and redeploy the Worker. Gameplay and local high scores continue either way.
 

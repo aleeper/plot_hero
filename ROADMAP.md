@@ -24,8 +24,10 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 
 ### Next — measure drop-off
 
-- [ ] Count one page visit per load, including refreshes. Count each **New board** click and record whether the previous board was untouched, in progress, or won. For in-progress resets, summarize accepted attempts and targets remaining.
-- [ ] Count each board once at 3, 6, and 10 accepted attempts, and once at each remaining-target threshold of 8 or fewer, 4 or fewer, and 1 or fewer. Count attempts later undone. Show milestone reach by mode in the local report and use it to estimate where play drops off. Validate the counters with controlled local play before deploying.
+- [x] Implement and verify locally. Count one page visit per load, including refreshes. Count each **New board** click and record whether the previous board was untouched, in progress, or won. For in-progress resets, summarize accepted attempts and targets remaining.
+- [x] Implement and verify locally. Count each board once at 3, 6, and 10 accepted attempts, and once at each remaining-target threshold of 8 or fewer, 4 or fewer, and 1 or fewer. Count attempts later undone. Show milestone reach by mode in the private local report alongside updated-client starts.
+- [x] Count theme usage locally by starting theme and theme switches. Report mode changes separately from **New board** clicks.
+- [ ] Roll out drop-off and theme reporting. Apply D1 migration `0003`, deploy the Worker, and publish Pages with the updated privacy notice. Verify the production counters with controlled play.
 - [ ] Classify shots in the browser by equation family, starting with constants, lines, quadratics, higher-degree polynomials, implicit curves such as circles, and other. Track trig as an overlapping tag. Send category totals by mode and include attempts on unfinished boards. Keep equations in the browser.
 
 ### Later in Phase 1
