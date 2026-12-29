@@ -17,15 +17,11 @@ export const localScoreStore: ScoreStore = {
       return null;
     }
 
-    const raw =
-      window.localStorage.getItem(BEST_SCORE_KEY) ??
-      window.localStorage.getItem(LEGACY_BEST_SCORE_KEY);
-    if (!raw) {
-      return null;
-    }
-
     try {
-      return JSON.parse(raw) as BestScoreRecord;
+      const raw =
+        window.localStorage.getItem(BEST_SCORE_KEY) ??
+        window.localStorage.getItem(LEGACY_BEST_SCORE_KEY);
+      return raw ? JSON.parse(raw) as BestScoreRecord : null;
     } catch {
       return null;
     }
@@ -35,6 +31,10 @@ export const localScoreStore: ScoreStore = {
       return;
     }
 
-    window.localStorage.setItem(BEST_SCORE_KEY, JSON.stringify(record));
+    try {
+      window.localStorage.setItem(BEST_SCORE_KEY, JSON.stringify(record));
+    } catch {
+      // The current session can still display the score.
+    }
   },
 };

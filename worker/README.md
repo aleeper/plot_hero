@@ -106,9 +106,9 @@ contents of [counts.sql](counts.sql) in its console.
 npm run wrangler -- d1 execute ANALYTICS_DB --env production --remote --command "$(cat counts.sql)"
 ```
 
-Players can turn off **Share anonymous gameplay statistics** in Settings. The preference is saved in the
-browser. Turning it off during a board also suppresses that board's completion. Turning it on applies
-to the next board's first accepted shot. To disable reporting site-wide, delete the GitHub Actions
+Players can turn off **Share anonymous gameplay statistics** in Settings. The browser saves the preference
+and applies it across open game tabs. Turning it off during a board suppresses that board's completion.
+Turning it on applies to the next board's first accepted shot. To disable reporting site-wide, delete the GitHub Actions
 variable and rebuild Pages. To stop writes immediately, set production `COLLECTION_ENABLED` to
 `"false"` and redeploy the Worker. Gameplay and local high scores continue either way.
 

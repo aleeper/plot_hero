@@ -1,3 +1,4 @@
+import { Modal } from "./components/Modal";
 import { SelectField } from "./components/SelectField";
 import { themes, loadTheme, saveTheme } from "./themes";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import {
   resolveAnalyticsEndpoint,
   saveUsageStatsPreference,
   sendAnalyticsEvent,
+  subscribeToUsageStatsPreference,
 } from "./game/analytics";
 import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./game/config";
 import {
@@ -20,7 +22,7 @@ import {
   scoreForHitCount,
   undoLastShot,
 } from "./game/engine";
-import { localScoreStore } from "./game/storage";
+import { localScoreStore, type BestScoreRecord } from "./game/storage";
 import type { Blob, DestroyedMarker, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
 
 interface ActiveAnimation {
@@ -29,6 +31,7 @@ interface ActiveAnimation {
   segments: PlotSegment[];
   stopDistance: number;
   sourceScore: number;
+  sourceBestScore: BestScoreRecord | null;
   sourceBlobs: Blob[];
   sourceStoredGraphs: StoredGraph[];
   sourceMarkers: DestroyedMarker[];
@@ -40,8 +43,8 @@ const EQUATION_EXAMPLES = [
   "y = x^2 - 4",
   "x = 3",
   "x^2 + y^2 = 25",
-  "y = 3 * sin(x)",
 ];
+const TRIG_EQUATION_EXAMPLES = [...EQUATION_EXAMPLES, "y = 3 * sin(x)"];
 
 interface DiagnosticsSnapshot {
   fps: number;
@@ -72,7 +75,15 @@ export default function App() {
   const boardAnalytics = useRef(createBoardAnalytics());
   const [usageStatsEnabled, setUsageStatsEnabled] = useState(loadUsageStatsPreference);
 
+  useEffect(() => subscribeToUsageStatsPreference((enabled) => {
+    setUsageStatsEnabled(enabled);
+    if (!enabled) {
+      boardAnalytics.current.disable();
+    }
+  }), []);
+
   const mode = MODE_CONFIGS[game.modeId];
+  const equationExamples = mode.math.allowTrig ? TRIG_EQUATION_EXAMPLES : EQUATION_EXAMPLES;
   const latestEquation = game.turns[game.turns.length - 1]?.equation ?? EQUATION_EXAMPLES[0];
   const remainingTargets = remainingTargetCount(game);
   const gameWon = remainingTargets === 0;
@@ -84,7 +95,7 @@ export default function App() {
   useEffect(() => {
     if (!activeAnimation) {
       setProgressDistance(null);
-      if (!gameWon || activeAnimation) {
+      if (!gameWon) {
         focusEquationInputAtEnd();
       }
       return;
@@ -121,35 +132,6 @@ export default function App() {
       window.clearTimeout(timeoutId);
     };
   }, [activeAnimation]);
-
-  useEffect(() => {
-    if (!gameWon || activeAnimation) {
-      return;
-    }
-
-    const record = localScoreStore.loadBestScore();
-    if (!record || game.score > record.score) {
-      const nextRecord = { score: game.score, modeId: game.modeId };
-      localScoreStore.saveBestScore(nextRecord);
-      setBestScore(nextRecord);
-    }
-  }, [activeAnimation, game.modeId, game.score, gameWon]);
-
-  useEffect(() => {
-    if (!showEquationHelp && !showSettings) {
-      return;
-    }
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setShowEquationHelp(false);
-        setShowSettings(false);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showEquationHelp, showSettings]);
 
   useEffect(() => {
     if (!showDiagnostics) {
@@ -219,6 +201,7 @@ export default function App() {
   );
   const liveShotScore = scoreForHitCount(explodedIds.size);
   const displayScore = activeAnimation ? activeAnimation.sourceScore + liveShotScore : game.score;
+  const displayBestScore = activeAnimation ? activeAnimation.sourceBestScore : bestScore;
   const displayBlobs = activeAnimation
     ? activeAnimation.sourceBlobs.filter((blob) => !explodedIds.has(blob.id))
     : game.blobs;
@@ -241,7 +224,7 @@ export default function App() {
   function focusEquationInputAtEnd() {
     window.setTimeout(() => {
       const input = equationInputRef.current;
-      if (!input) {
+      if (!input || document.querySelector("dialog[open]")) {
         return;
       }
 
@@ -316,6 +299,7 @@ export default function App() {
         segments: plotted.segments,
         stopDistance: plotted.stopDistance || plotted.totalLength,
         sourceScore: game.score,
+        sourceBestScore: bestScore,
         sourceBlobs: game.blobs,
         sourceStoredGraphs: game.storedGraphs,
         sourceMarkers: game.destroyedMarkers,
@@ -327,6 +311,14 @@ export default function App() {
       const finish = outcome.targetHits === remainingTargets
         ? { shots: nextState.shotCount, targetsHit: mode.generation.targetCount }
         : undefined;
+      if (finish) {
+        const storedBestScore = localScoreStore.loadBestScore();
+        if (nextState.score > Math.max(storedBestScore?.score ?? 0, bestScore?.score ?? 0)) {
+          const record = { score: nextState.score, modeId: nextState.modeId };
+          localScoreStore.saveBestScore(record);
+          setBestScore(record);
+        }
+      }
       for (const analyticsEvent of boardAnalytics.current.acceptShot(
         game.modeId, performance.now(), Boolean(ANALYTICS_ENDPOINT && usageStatsEnabled), finish,
       )) {
@@ -450,10 +442,10 @@ export default function App() {
               </div>
               <div style={{ display: "grid", gap: "0.15rem", textAlign: "right", minWidth: 125 }}>
                 <strong style={{ fontSize: "1rem", color: "var(--accent-strong)" }}>
-                  {bestScore ? bestScore.score : "None"}
+                  {displayBestScore ? displayBestScore.score : "None"}
                 </strong>
                 <span style={{ color: "var(--muted)" }}>
-                  Best {bestScore ? `(${bestScore.modeId})` : ""}
+                  Best {displayBestScore ? `(${displayBestScore.modeId})` : ""}
                 </span>
               </div>
             </div>
@@ -753,156 +745,101 @@ export default function App() {
         </section>
       </div>
       {showEquationHelp ? (
-        <div className="modal-overlay" onClick={() => setShowEquationHelp(false)}>
-          <div className="modal-panel" onClick={(event) => event.stopPropagation()}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-              }}
-            >
-              <strong>Sample Equations</strong>
+        <Modal title="Sample Equations" onClose={() => setShowEquationHelp(false)}>
+          <div style={{ display: "grid", gap: "0.55rem", marginTop: "0.75rem" }}>
+            {equationExamples.map((example) => (
               <button
+                key={example}
                 type="button"
-                aria-label="Close sample equations"
-                onClick={() => setShowEquationHelp(false)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  padding: 0,
-                  borderRadius: "50%",
-                  display: "inline-grid",
-                  placeItems: "center",
-                  flex: "0 0 auto",
+                onClick={() => {
+                  handleEquationInputChange(example);
+                  setShowEquationHelp(false);
+                  focusEquationInputAtEnd();
                 }}
+                disabled={Boolean(activeAnimation)}
+                style={{ justifyContent: "flex-start", textAlign: "left" }}
               >
-                x
+                {example}
               </button>
-            </div>
-            <div style={{ display: "grid", gap: "0.55rem", marginTop: "0.75rem" }}>
-              {EQUATION_EXAMPLES.map((example) => (
-                <button
-                  key={example}
-                  type="button"
-                  onClick={() => {
-                    handleEquationInputChange(example);
-                    setShowEquationHelp(false);
-                    focusEquationInputAtEnd();
-                  }}
-                  disabled={Boolean(activeAnimation)}
-                  style={{ justifyContent: "flex-start", textAlign: "left" }}
-                >
-                  {example}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
-        </div>
+        </Modal>
       ) : null}
       {showSettings ? (
-        <div className="modal-overlay" onClick={() => setShowSettings(false)}>
-          <div className="modal-panel" onClick={(event) => event.stopPropagation()}>
-            <div
+        <Modal title="Settings" onClose={() => setShowSettings(false)}>
+          <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.85rem" }}>
+            <SelectField
+              label="Theme"
+              value={theme.id}
+              onChange={(event) => {
+                const next = themes.find(item => item.id === event.target.value);
+                if (next) {
+                  setTheme(next);
+                  saveTheme(next);
+                }
+              }}>
+              {themes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </SelectField>
+            <SelectField
+              label="Mode"
+              value={game.modeId}
+              onChange={(event) => handleModeChange(event.target.value)}
+              disabled={Boolean(activeAnimation)}
+            >
+              {Object.values(MODE_CONFIGS).map((config) => (
+                <option key={config.id} value={config.id}>
+                  {config.label}
+                </option>
+              ))}
+            </SelectField>
+            <small style={{ color: "var(--muted)" }}>{mode.description}</small>
+            <label
               style={{
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: "0.75rem",
+                borderRadius: 18,
+                border: "1px solid var(--panel-border)",
+                background: "var(--ink)",
+                padding: "0.9rem",
               }}
             >
-              <strong>Settings</strong>
-              <button
-                type="button"
-                aria-label="Close settings"
-                onClick={() => setShowSettings(false)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  padding: 0,
-                  borderRadius: "50%",
-                  display: "inline-grid",
-                  placeItems: "center",
-                  flex: "0 0 auto",
-                }}
-              >
-                x
-              </button>
-            </div>
-            <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.85rem" }}>
-              <SelectField
-                label="Theme"
-                value={theme.id}
+              <span>Show Diagnostics Panel</span>
+              <input
+                type="checkbox"
+                checked={showDiagnostics}
+                onChange={(event) => setShowDiagnostics(event.target.checked)}
+              />
+            </label>
+            <label style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={Boolean(ANALYTICS_ENDPOINT) && usageStatsEnabled}
+                disabled={!ANALYTICS_ENDPOINT}
                 onChange={(event) => {
-                  const next = themes.find(item => item.id === event.target.value);
-                  if (next) {
-                    setTheme(next);
-                    saveTheme(next);
+                  const enabled = event.target.checked;
+                  setUsageStatsEnabled(enabled);
+                  saveUsageStatsPreference(enabled);
+                  if (!enabled) {
+                    boardAnalytics.current.disable();
                   }
-                }}>
-                {themes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </SelectField>
-              <SelectField
-                label="Mode"
-                value={game.modeId}
-                onChange={(event) => handleModeChange(event.target.value)}
-                disabled={Boolean(activeAnimation)}
-              >
-                {Object.values(MODE_CONFIGS).map((config) => (
-                  <option key={config.id} value={config.id}>
-                    {config.label}
-                  </option>
-                ))}
-              </SelectField>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.75rem",
-                  borderRadius: 18,
-                  border: "1px solid var(--panel-border)",
-                  background: "var(--ink)",
-                  padding: "0.9rem",
                 }}
-              >
-                <span>Show Diagnostics Panel</span>
-                <input
-                  type="checkbox"
-                  checked={showDiagnostics}
-                  onChange={(event) => setShowDiagnostics(event.target.checked)}
-                />
-              </label>
-              <label style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={Boolean(ANALYTICS_ENDPOINT) && usageStatsEnabled}
-                  disabled={!ANALYTICS_ENDPOINT}
-                  onChange={(event) => {
-                    const enabled = event.target.checked;
-                    setUsageStatsEnabled(enabled);
-                    saveUsageStatsPreference(enabled);
-                    if (!enabled) {
-                      boardAnalytics.current.disable();
-                    }
-                  }}
-                />
-                <span>
-                  Share anonymous gameplay statistics
-                  {!ANALYTICS_ENDPOINT ? (
-                    <small style={{ display: "block", color: "var(--muted)" }}>
-                      Reporting is unavailable here.
-                    </small>
-                  ) : null}
-                </span>
-              </label>
-              <a href={`${import.meta.env.BASE_URL}privacy.html`} style={{ color: "var(--accent-strong)" }}>
-                Privacy notice
-              </a>
-            </div>
+              />
+              <span>
+                Share anonymous gameplay statistics
+                {!ANALYTICS_ENDPOINT ? (
+                  <small style={{ display: "block", color: "var(--muted)" }}>
+                    Reporting is unavailable here.
+                  </small>
+                ) : null}
+              </span>
+            </label>
+            <a href={`${import.meta.env.BASE_URL}privacy.html`} style={{ color: "var(--accent-strong)" }}>
+              Privacy notice
+            </a>
           </div>
-        </div>
+        </Modal>
       ) : null}
     </div>
   );

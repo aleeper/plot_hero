@@ -32,7 +32,7 @@ export function resolveAnalyticsEndpoint(value: string | undefined, origin: stri
 
 export function loadUsageStatsPreference() {
   try {
-    return localStorage.getItem(PREFERENCE_KEY) !== "off";
+    return window.localStorage.getItem(PREFERENCE_KEY) !== "off";
   } catch {
     return false;
   }
@@ -40,10 +40,31 @@ export function loadUsageStatsPreference() {
 
 export function saveUsageStatsPreference(enabled: boolean) {
   try {
-    localStorage.setItem(PREFERENCE_KEY, enabled ? "on" : "off");
+    window.localStorage.setItem(PREFERENCE_KEY, enabled ? "on" : "off");
   } catch {
     // The in-memory preference still applies when storage is unavailable.
   }
+}
+
+export function subscribeToUsageStatsPreference(onChange: (enabled: boolean) => void) {
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    return;
+  }
+
+  function handleStorage(event: StorageEvent) {
+    if (event.key !== PREFERENCE_KEY && event.key !== null) {
+      return;
+    }
+    if (event.storageArea === storage) {
+      onChange(event.newValue !== "off");
+    }
+  }
+
+  window.addEventListener("storage", handleStorage);
+  return () => window.removeEventListener("storage", handleStorage);
 }
 
 export async function sendAnalyticsEvent(endpoint: string | undefined, event: AnalyticsEvent) {

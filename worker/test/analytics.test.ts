@@ -4,9 +4,13 @@ import { DatabaseSync } from "node:sqlite";
 import { test, mock } from "node:test";
 import {
   createBoardAnalytics,
+  loadUsageStatsPreference,
   resolveAnalyticsEndpoint,
+  saveUsageStatsPreference,
   sendAnalyticsEvent,
+  subscribeToUsageStatsPreference,
 } from "../../src/game/analytics.ts";
+import { localScoreStore } from "../../src/game/storage.ts";
 import worker from "../src/index.ts";
 
 const GAME_ORIGIN = "https://www.adamleeper.com";
@@ -72,6 +76,46 @@ test("respect opt-out at board start and suppress completion after opting out mi
   assert.deepEqual(started.acceptShot("normal", 0, true), [START]);
   started.disable();
   assert.deepEqual(started.acceptShot("normal", 500, true, { shots: 2, targetsHit: 13 }), []);
+});
+
+test("sync usage preference when another game tab changes local storage", (context) => {
+  const storage = { setItem: context.mock.fn() };
+  const window = Object.assign(new EventTarget(), { localStorage: storage });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: window });
+  context.after(() => Reflect.deleteProperty(globalThis, "window"));
+  saveUsageStatsPreference(false);
+  const [key] = storage.setItem.mock.calls[0].arguments;
+
+  const preferenceChanges: boolean[] = [];
+  const unsubscribe = subscribeToUsageStatsPreference((enabled) => preferenceChanges.push(enabled));
+  const dispatchStorage = (key: string | null, newValue: string | null, storageArea = storage) => {
+    window.dispatchEvent(Object.assign(new Event("storage"), { key, newValue, storageArea }));
+  };
+
+  dispatchStorage("other-key", "off");
+  dispatchStorage(key, "off", { setItem: context.mock.fn() });
+  dispatchStorage(key, "off");
+  dispatchStorage(key, "on");
+  dispatchStorage(null, null);
+  unsubscribe?.();
+  dispatchStorage(key, "off");
+
+  assert.deepEqual(preferenceChanges, [false, true, true]);
+});
+
+test("blocked browser storage leaves reporting off and lets gameplay read and write scores", (context) => {
+  const window = {
+    get localStorage() {
+      throw new DOMException("Storage is disabled", "SecurityError");
+    },
+  };
+  Object.defineProperty(globalThis, "window", { configurable: true, value: window });
+  context.after(() => Reflect.deleteProperty(globalThis, "window"));
+
+  assert.equal(loadUsageStatsPreference(), false);
+  assert.equal(subscribeToUsageStatsPreference(() => assert.fail("Unexpected preference change")), undefined);
+  assert.equal(localScoreStore.loadBestScore(), null);
+  assert.doesNotThrow(() => localScoreStore.saveBestScore({ score: 40, modeId: "normal" }));
 });
 
 test("production and local reporting are isolated", () => {
