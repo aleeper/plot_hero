@@ -42,7 +42,8 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Expand personal records by mode through [ScoreStore](src/game/storage.ts) and preserve existing local best scores.
 - [x] Add approximate global score percentiles using aggregate score histograms by mode.
 - [ ] Consider local record export/import for device or domain changes.
-- [ ] Support reproducible boards using [seeded randomness](src/game/random.ts), daily challenges, and shareable URLs encoding the mode and seed. Verify identical boards across devices.
+- [x] Add shareable URLs that recreate the starting board from its mode and [seed](src/game/random.ts).
+- [ ] Schedule daily challenges and add per-puzzle score percentiles.
 - [ ] Publish a free introductory classroom worksheet.
 
 ## Phase 3 — Test monetization

@@ -3,6 +3,7 @@ import { SelectField } from "./components/SelectField";
 import { themes, loadTheme, saveTheme } from "./themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
+import { CopyBoardLink } from "./components/CopyBoardLink";
 import {
   createBoardAnalytics,
   createPageVisit,
@@ -12,7 +13,9 @@ import {
   sendAnalyticsEvent,
   subscribeToUsageStatsPreference,
 } from "./game/analytics";
-import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./game/config";
+import { clearBoardLink, readBoardLink } from "./game/board-link";
+import { nextSeed } from "./game/board";
+import { MODE_CONFIGS } from "./game/config";
 import {
   applyShot,
   changeMode,
@@ -62,7 +65,10 @@ const recordPageVisit = createPageVisit();
 const EQUATION_FAMILY_FLUSH_MS = 30_000;
 
 export default function App() {
-  const [game, setGame] = useState(() => createGameState(DEFAULT_MODE_ID));
+  const [game, setGame] = useState(() => {
+    const board = readBoardLink(window.location.search);
+    return createGameState(board?.modeId, board?.seed);
+  });
   const [equationInput, setEquationInput] = useState("");
   const [equationRecallHistory, setEquationRecallHistory] = useState<string[]>([]);
   const [equationHistoryIndex, setEquationHistoryIndex] = useState<number | null>(null);
@@ -126,11 +132,11 @@ export default function App() {
     };
   }, [reportingEnabled, flushEquationFamilies]);
   useEffect(() => {
-    const visit = recordPageVisit(DEFAULT_MODE_ID, reportingEnabled);
+    const visit = recordPageVisit(game.modeId, reportingEnabled);
     if (visit) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, visit);
     }
-  }, [reportingEnabled]);
+  }, [game.modeId, reportingEnabled]);
 
   const mode = MODE_CONFIGS[game.modeId];
   const equationExamples = mode.math.allowTrig ? TRIG_EQUATION_EXAMPLES : EQUATION_EXAMPLES;
@@ -406,6 +412,7 @@ export default function App() {
       return;
     }
     flushEquationFamilies();
+    clearBoardLink();
     setGame(changeMode(nextModeId));
     boardAnalytics.current = createBoardAnalytics();
     if (reportingEnabled) {
@@ -431,7 +438,8 @@ export default function App() {
   function handleRestart() {
     const reset = boardAnalytics.current.recordReset(game.modeId, remainingTargets, reportingEnabled);
     flushEquationFamilies();
-    setGame(restartGame(game.modeId));
+    clearBoardLink();
+    setGame(restartGame(game.modeId, nextSeed(game.seed)));
     boardAnalytics.current = createBoardAnalytics();
     if (reset) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, reset);
@@ -780,6 +788,7 @@ export default function App() {
                 <button type="button" onClick={handleRestart}>
                   New board
                 </button>
+                <CopyBoardLink key={`${game.modeId}:${game.seed}`} modeId={game.modeId} seed={game.seed} />
               </div>
             </section>
 

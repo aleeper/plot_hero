@@ -25,6 +25,25 @@ npm run build
 
 The built files will be written to `dist/`, ready for GitHub Pages or any static host.
 
+To preview the build from another device on the same Wi-Fi network, run
+`npm run preview -- --host` and open the **Network** URL Vite prints. To test the
+GitHub Pages subpath locally, use a build and preview with matching paths:
+
+```bash
+GITHUB_REPOSITORY=aleeper/plot_hero npm run build
+npm run preview -- --host --base /plot_hero/
+```
+
+## Share a board
+
+Choose **Copy board link** to share the starting layout for the current Normal or
+Expert board. Opening the link or reloading it starts that board from the beginning.
+**New board** creates a fresh random board in the current mode. A link with missing
+or invalid board details opens a random Normal board.
+
+When testing on your local network, open the game through Vite's **Network** URL
+before copying a link so other devices can open it.
+
 ## Usage statistics
 
 The game runs with analytics off when no endpoint is configured.

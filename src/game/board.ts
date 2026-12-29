@@ -60,6 +60,7 @@ export function generateBoard(modeId: string, seed: number) {
   return blobs;
 }
 
-export function nextSeed() {
-  return Math.floor(Math.random() * 0x7fffffff);
+export function nextSeed(exclude?: number) {
+  const seed = Math.floor(Math.random() * 0x7fffffff);
+  return seed === exclude ? seed + 1 : seed;
 }
