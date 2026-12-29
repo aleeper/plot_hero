@@ -19,10 +19,11 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Review logging and retention settings, add the privacy notice to the site build, and verify aggregate counts with a controlled local test. Document the query and how to disable reporting.
 - [x] Confirm Cloudflare resources, deploy the Worker and D1 migration, verify the production endpoint and configure the Pages release with the privacy notice and reporting enabled.
 - [x] Build a local HTML report with daily trends, geography and mode breakdowns, and averages for wins. Test the U.S. state migration locally and preserve historical country totals.
+- [x] Keep the analytics opt-out in sync across open game tabs and verify report totals before and after the state migration with controlled local D1 data.
 
 ### Next — release state reporting and measure drop-off
 
-- [ ] Publish the updated Pages privacy notice, then apply the U.S. state migration and deploy the Worker. Verify production with the local report.
+- [ ] Publish and verify the updated privacy notice on Pages. Then apply the U.S. state migration and immediately deploy the Worker. Verify production totals and state breakdowns with the local report.
 - [ ] Count one page visit per load, including refreshes. Count each **New board** click and record whether the previous board was untouched, in progress, or won. For in-progress resets, summarize accepted attempts and targets remaining.
 - [ ] Count each board once at 3, 6, and 10 accepted attempts, and once at each remaining-target threshold of 8 or fewer, 4 or fewer, and 1 or fewer. Count attempts later undone. Show milestone reach by mode in the local report and use it to estimate where play drops off. Validate the counters with controlled local play before deploying.
 - [ ] Classify shots in the browser by equation family, starting with constants, lines, quadratics, higher-degree polynomials, implicit curves such as circles, and other. Track trig as an overlapping tag. Send category totals by mode and include attempts on unfinished boards. Keep equations in the browser.
@@ -54,6 +55,8 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Show a crosshair over the plot.
 - [x] Update the score and turn history as each target is hit.
 - [x] Limit equation help to the **?** button and focus the input when **Equation** is clicked.
+- [x] Keep keyboard focus inside Settings and equation help while open. Show examples supported by the current mode.
+- [x] Record a winning score even if the player restarts during the animation. Keep the session's best score available when browser storage is blocked.
 - [x] Optimize plotting animations and add an FPS overlay in Settings.
 - [x] Keep the Plot Hero name.
 
