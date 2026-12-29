@@ -10,13 +10,14 @@ Keep classroom play free, ad-free, and usable without student accounts. Measure 
 
 ### First analytics milestone
 
-- [ ] Add a TypeScript Worker under `worker/` with Wrangler configuration, a D1 migration, and local setup and deployment instructions. Keep credentials out of Git and the browser. Deploy separately from the existing Pages workflow.
-- [ ] Define counting rules and test them. Suggested defaults count a start on the first accepted shot per board and a completion once when the game ends. Loading the page, rerendering, or resetting an untouched board should count as zero games. Report games, not unique students.
-- [ ] Send a start event and a completion summary. Accumulate shot count, targets hit, and elapsed play time locally. Send totals at completion without sending equations or individual shots. Keep development and test traffic out of production.
-- [ ] Derive the UTC day and country in the Worker using server time and `request.cf?.country` with an unknown fallback. Atomically increment D1 counters by day, country, and mode. Store aggregates only. Avoid raw event logs, IP addresses or hashes, persistent analytics IDs, fingerprints, precise locations, and student information.
-- [ ] Validate event types, modes, payload size, and plausible numeric ranges. Configure CORS for the game origin and separate local testing. Treat counts as approximate because a public endpoint can receive fabricated events and some requests will be lost.
-- [ ] Make reporting optional and nonblocking. Verify that missing configuration, blocked requests, offline play after loading, and quota errors leave gameplay and [local high scores](src/game/storage.ts) working.
-- [ ] Review provider logging and retention, publish a short privacy notice, and verify aggregate counts with a controlled test before enabling production collection. Document the query and how to disable reporting.
+- [x] Add the TypeScript Worker, Wrangler configuration, D1 migration and [setup instructions](worker/README.md). Keep credentials local and deploy the Worker separately from Pages.
+- [x] Test a start on the first accepted shot per board and a completion on the first win. Loading, rerendering and resetting an untouched board count as zero games. Report games.
+- [x] Send a start and a completion summary with shot count, targets hit and elapsed play time. Keep equations and individual shots in the game. Use a separate endpoint and database for local play.
+- [x] Derive UTC day and country in the Worker with an unknown-country fallback. Atomically increment D1 counters by day, country and mode. Store aggregate rows only.
+- [x] Validate event types, modes, payload size and numeric ranges. Restrict browser requests to the configured origin. Document why counts are approximate.
+- [x] Make reporting optional and verify that missing configuration, blocked requests, offline play and quota errors leave gameplay and [local high scores](src/game/storage.ts) working.
+- [x] Review logging and retention settings, add the privacy notice to the site build, and verify aggregate counts with a controlled local test. Document the query and how to disable reporting.
+- [x] Confirm Cloudflare resources, deploy the Worker and D1 migration, verify the production endpoint and configure the Pages release with the privacy notice and reporting enabled.
 
 ### After the first counts
 

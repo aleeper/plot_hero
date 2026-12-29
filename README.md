@@ -25,6 +25,11 @@ npm run build
 
 The built files will be written to `dist/`, ready for GitHub Pages or any static host.
 
+## Usage statistics
+
+The game runs with analytics off when no endpoint is configured.
+See [Worker setup and private reporting](worker/README.md) for local testing and Cloudflare deployment.
+
 ## Configuration
 
 Difficulty, rules, and presentation timing live in [src/game/config.ts](/Users/adam/code/green_globs/src/game/config.ts).

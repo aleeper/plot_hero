@@ -1,0 +1,12 @@
+{
+  "name": "plot-hero-analytics",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1",
+    "wrangler": "wrangler"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

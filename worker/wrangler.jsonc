@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "plot-hero-analytics-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "logpush": false,
+  "observability": {
+    "enabled": false,
+    "logs": {
+      "enabled": false,
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": false
+    },
+    "issues": {
+      "enabled": false
+    }
+  },
+  "vars": {
+    "GAME_ORIGIN": "http://127.0.0.1:4173",
+    "COLLECTION_ENABLED": "true"
+  },
+  "d1_databases": [
+    {
+      "binding": "ANALYTICS_DB",
+      "database_name": "plot-hero-analytics-local",
+      "database_id": "00000000-0000-0000-0000-000000000001"
+    }
+  ],
+  "env": {
+    "production": {
+      "name": "plot-hero-analytics",
+      "workers_dev": true,
+      "preview_urls": false,
+      "logpush": false,
+      "vars": {
+        "GAME_ORIGIN": "https://www.adamleeper.com",
+        "COLLECTION_ENABLED": "true"
+      },
+      "d1_databases": [
+        {
+          "binding": "ANALYTICS_DB",
+          "database_name": "plot-hero-analytics",
+          "database_id": "96f44e48-78c0-46e0-bfe7-95f17d9d35dd"
+        }
+      ]
+    }
+  }
+}

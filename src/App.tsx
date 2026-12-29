@@ -2,6 +2,13 @@ import { SelectField } from "./components/SelectField";
 import { themes, loadTheme, saveTheme } from "./themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
+import {
+  createBoardAnalytics,
+  loadUsageStatsPreference,
+  resolveAnalyticsEndpoint,
+  saveUsageStatsPreference,
+  sendAnalyticsEvent,
+} from "./game/analytics";
 import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./game/config";
 import {
   applyShot,
@@ -40,6 +47,12 @@ interface DiagnosticsSnapshot {
   fps: number;
 }
 
+const ANALYTICS_ENDPOINT = resolveAnalyticsEndpoint(
+  import.meta.env.DEV ? import.meta.env.VITE_LOCAL_ANALYTICS_URL : import.meta.env.VITE_ANALYTICS_URL,
+  window.location.origin,
+  import.meta.env.DEV,
+);
+
 export default function App() {
   const [game, setGame] = useState(() => createGameState(DEFAULT_MODE_ID));
   const [equationInput, setEquationInput] = useState("");
@@ -56,6 +69,8 @@ export default function App() {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot>({ fps: 0 });
   const equationInputRef = useRef<HTMLInputElement | null>(null);
+  const boardAnalytics = useRef(createBoardAnalytics());
+  const [usageStatsEnabled, setUsageStatsEnabled] = useState(loadUsageStatsPreference);
 
   const mode = MODE_CONFIGS[game.modeId];
   const latestEquation = game.turns[game.turns.length - 1]?.equation ?? EQUATION_EXAMPLES[0];
@@ -282,7 +297,7 @@ export default function App() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (activeAnimation) {
+    if (activeAnimation || gameWon) {
       return;
     }
 
@@ -309,6 +324,14 @@ export default function App() {
           ? `Blocked by ${outcome.blockerId}. ${outcome.targetHits} hits for ${outcome.shotScore} points.`
           : `${outcome.targetHits} hits for ${outcome.shotScore} points.`,
       });
+      const finish = outcome.targetHits === remainingTargets
+        ? { shots: nextState.shotCount, targetsHit: mode.generation.targetCount }
+        : undefined;
+      for (const analyticsEvent of boardAnalytics.current.acceptShot(
+        game.modeId, performance.now(), Boolean(ANALYTICS_ENDPOINT && usageStatsEnabled), finish,
+      )) {
+        void sendAnalyticsEvent(ANALYTICS_ENDPOINT, analyticsEvent);
+      }
     } catch (submissionError) {
       const message =
         submissionError instanceof Error ? submissionError.message : "Could not plot that equation.";
@@ -318,6 +341,7 @@ export default function App() {
 
   function handleModeChange(nextModeId: string) {
     setGame(changeMode(nextModeId));
+    boardAnalytics.current = createBoardAnalytics();
     setActiveAnimation(null);
     setProgressDistance(null);
     setShowEquationHelp(false);
@@ -337,6 +361,7 @@ export default function App() {
 
   function handleRestart() {
     setGame(restartGame(game.modeId));
+    boardAnalytics.current = createBoardAnalytics();
     setActiveAnimation(null);
     setProgressDistance(null);
     resetEquationHistoryNavigation();
@@ -854,6 +879,26 @@ export default function App() {
                   onChange={(event) => setShowDiagnostics(event.target.checked)}
                 />
               </label>
+              {ANALYTICS_ENDPOINT ? (
+                <label style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
+                  <input
+                    type="checkbox"
+                    checked={usageStatsEnabled}
+                    onChange={(event) => {
+                      const enabled = event.target.checked;
+                      setUsageStatsEnabled(enabled);
+                      saveUsageStatsPreference(enabled);
+                      if (!enabled) {
+                        boardAnalytics.current.disable();
+                      }
+                    }}
+                  />
+                  Share usage statistics
+                </label>
+              ) : null}
+              <a href={`${import.meta.env.BASE_URL}privacy.html`} style={{ color: "var(--accent-strong)" }}>
+                Privacy notice
+              </a>
             </div>
           </div>
         </div>
