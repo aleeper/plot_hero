@@ -1,32 +1,33 @@
-import { MAX_ELAPSED_SECONDS, MAX_SHOTS, type AnalyticsEvent } from "../../src/game/analytics-contract.ts";
+import {
+  ATTEMPT_MILESTONES, MAX_ELAPSED_SECONDS, MAX_SHOTS, TARGET_MILESTONES,
+  type AnalyticsEvent, type Milestone,
+} from "../../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../../src/game/config.ts";
+import { themes } from "../../src/themes.ts";
 
 const MAX_BODY_BYTES = 256;
 const US_STATE_CODES = new Set(
   ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO " +
     "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split(" "),
 );
-const UPSERT_COUNTS = `
-  INSERT INTO daily_game_counts
-    (day, country, us_state, mode, starts, completions, completed_shots, completed_targets, completed_elapsed_seconds)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT (day, country, us_state, mode) DO UPDATE SET
-    starts = starts + excluded.starts,
-    completions = completions + excluded.completions,
-    completed_shots = completed_shots + excluded.completed_shots,
-    completed_targets = completed_targets + excluded.completed_targets,
-    completed_elapsed_seconds = completed_elapsed_seconds + excluded.completed_elapsed_seconds
-`;
+const THEME_IDS = new Set(themes.map(({ id }) => id));
+const ATTEMPT_KEYS = new Set<string>(ATTEMPT_MILESTONES.map(([, key]) => key));
+const MILESTONE_KEYS = new Set<string>([...ATTEMPT_KEYS, ...TARGET_MILESTONES.map(([, key]) => key)]);
+
+interface WriteResult {
+  success: boolean;
+}
+
+interface BoundStatement {
+  run(): Promise<WriteResult>;
+}
 
 interface Env {
   GAME_ORIGIN: string;
   COLLECTION_ENABLED: string;
   ANALYTICS_DB: {
-    prepare(sql: string): {
-      bind(...values: (string | number)[]): {
-        run(): Promise<{ success: boolean }>;
-      };
-    };
+    prepare(sql: string): { bind(...values: (string | number)[]): BoundStatement };
+    batch(statements: BoundStatement[]): Promise<WriteResult[]>;
   };
 }
 
@@ -52,14 +53,32 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
     return undefined;
   }
 
-  const { type, mode, shots, targetsHit, elapsedSeconds } = value as Record<string, unknown>;
+  const { type, mode, shots, targetsHit, elapsedSeconds, theme, status, attempts, remaining, reached } =
+    value as Record<string, unknown>;
   if (typeof mode !== "string" || !Object.hasOwn(MODE_CONFIGS, mode)) {
     return undefined;
   }
 
   const fieldCount = Object.keys(value).length;
-  if (type === "start" && fieldCount === 2) {
+  if ((type === "start" || type === "visit" || type === "mode_change") && fieldCount === 2) {
     return { type, mode };
+  }
+  if ((type === "start" || type === "theme_switch") && fieldCount === 3 &&
+      typeof theme === "string" && THEME_IDS.has(theme)) {
+    return { type, mode, theme };
+  }
+  if (type === "reset") {
+    if ((status === "untouched" || status === "won") && fieldCount === 3) {
+      return { type, mode, status };
+    }
+    if (status === "in_progress" && fieldCount === 5 &&
+        boundedInteger(attempts, 1, MAX_SHOTS) &&
+        boundedInteger(remaining, 1, MODE_CONFIGS[mode].generation.targetCount)) {
+      return { type, mode, status, attempts, remaining };
+    }
+  }
+  if (type === "milestones" && fieldCount === 3 && validMilestones(reached)) {
+    return { type, mode, reached };
   }
 
   if (type === "complete" && fieldCount === 5 &&
@@ -68,6 +87,65 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
       boundedInteger(elapsedSeconds, 0, MAX_ELAPSED_SECONDS)) {
     return { type, mode, shots, targetsHit, elapsedSeconds };
   }
+}
+
+function validMilestones(reached: unknown): reached is Milestone[] {
+  return Array.isArray(reached) && reached.length >= 1 && reached.length <= 4 &&
+    reached.every((key) => typeof key === "string" && MILESTONE_KEYS.has(key)) &&
+    new Set(reached).size === reached.length &&
+    reached.filter((key) => ATTEMPT_KEYS.has(key)).length <= 1;
+}
+
+function gameIncrements(event: Exclude<AnalyticsEvent, { type: "theme_switch" }>): Record<string, number> {
+  switch (event.type) {
+    case "visit": return { visits: 1 };
+    case "mode_change": return { mode_changes: 1 };
+    case "start": return { starts: 1 };
+    case "complete": return {
+      completions: 1,
+      completed_shots: event.shots,
+      completed_targets: event.targetsHit,
+      completed_elapsed_seconds: event.elapsedSeconds,
+    };
+    case "reset":
+      if (event.status === "in_progress") {
+        return { resets_in_progress: 1, reset_attempts: event.attempts, reset_remaining: event.remaining };
+      }
+      return event.status === "untouched" ? { resets_untouched: 1 } : { resets_won: 1 };
+    case "milestones":
+      return Object.fromEntries(event.reached.map((milestone) => [milestone, 1]));
+  }
+}
+
+function increment(
+  db: Env["ANALYTICS_DB"],
+  table: "daily_game_counts" | "daily_theme_counts",
+  dimensions: Record<string, string>,
+  counts: Record<string, number>,
+) {
+  // Column names come from the schema keys and the validated milestone allowlist.
+  const keys = Object.keys(dimensions);
+  const counters = Object.keys(counts);
+  const fields = [...keys, ...counters];
+  return db.prepare(`
+    INSERT INTO ${table} (${fields.join(", ")})
+    VALUES (${fields.map(() => "?").join(", ")})
+    ON CONFLICT (${keys.join(", ")}) DO UPDATE SET
+      ${counters.map((key) => `${key} = ${key} + excluded.${key}`).join(", ")}
+  `).bind(...Object.values(dimensions), ...Object.values(counts));
+}
+
+async function writeEvent(db: Env["ANALYTICS_DB"], dimensions: Record<string, string>, event: AnalyticsEvent) {
+  if (event.type === "theme_switch") {
+    return (await increment(db, "daily_theme_counts", { ...dimensions, theme: event.theme }, { switches: 1 }).run()).success;
+  }
+
+  const game = increment(db, "daily_game_counts", dimensions, gameIncrements(event));
+  if (event.type === "start" && event.theme) {
+    const theme = increment(db, "daily_theme_counts", { ...dimensions, theme: event.theme }, { starts: 1 });
+    return (await db.batch([game, theme])).every((result) => result.success);
+  }
+  return (await game.run()).success;
 }
 
 async function readEvent(request: Request) {
@@ -143,17 +221,12 @@ export default {
     }
 
     const { event } = result;
-    const complete = event.type === "complete";
     const country = countryCode(request.cf?.country);
     try {
-      const write = await env.ANALYTICS_DB.prepare(UPSERT_COUNTS).bind(
-        day, country, usStateCode(country, request.cf?.regionCode), event.mode,
-        complete ? 0 : 1, complete ? 1 : 0,
-        complete ? event.shots : 0,
-        complete ? event.targetsHit : 0,
-        complete ? event.elapsedSeconds : 0,
-      ).run();
-      return respond(write.success ? 204 : 503);
+      const success = await writeEvent(env.ANALYTICS_DB, {
+        day, country, us_state: usStateCode(country, request.cf?.regionCode), mode: event.mode,
+      }, event);
+      return respond(success ? 204 : 503);
     } catch {
       return respond(503);
     }

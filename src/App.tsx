@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import {
   createBoardAnalytics,
+  createPageVisit,
   loadUsageStatsPreference,
   resolveAnalyticsEndpoint,
   saveUsageStatsPreference,
@@ -56,6 +57,8 @@ const ANALYTICS_ENDPOINT = resolveAnalyticsEndpoint(
   import.meta.env.DEV,
 );
 
+const recordPageVisit = createPageVisit();
+
 export default function App() {
   const [game, setGame] = useState(() => createGameState(DEFAULT_MODE_ID));
   const [equationInput, setEquationInput] = useState("");
@@ -75,12 +78,22 @@ export default function App() {
   const boardAnalytics = useRef(createBoardAnalytics());
   const [usageStatsEnabled, setUsageStatsEnabled] = useState(loadUsageStatsPreference);
 
-  useEffect(() => subscribeToUsageStatsPreference((enabled) => {
+  const reportingEnabled = Boolean(ANALYTICS_ENDPOINT && usageStatsEnabled);
+
+  function applyUsageStatsPreference(enabled: boolean) {
     setUsageStatsEnabled(enabled);
     if (!enabled) {
       boardAnalytics.current.disable();
     }
-  }), []);
+  }
+
+  useEffect(() => subscribeToUsageStatsPreference(applyUsageStatsPreference), []);
+  useEffect(() => {
+    const visit = recordPageVisit(DEFAULT_MODE_ID, reportingEnabled);
+    if (visit) {
+      void sendAnalyticsEvent(ANALYTICS_ENDPOINT, visit);
+    }
+  }, [reportingEnabled]);
 
   const mode = MODE_CONFIGS[game.modeId];
   const equationExamples = mode.math.allowTrig ? TRIG_EQUATION_EXAMPLES : EQUATION_EXAMPLES;
@@ -319,9 +332,14 @@ export default function App() {
           setBestScore(record);
         }
       }
-      for (const analyticsEvent of boardAnalytics.current.acceptShot(
-        game.modeId, performance.now(), Boolean(ANALYTICS_ENDPOINT && usageStatsEnabled), finish,
-      )) {
+      for (const analyticsEvent of boardAnalytics.current.acceptShot({
+        mode: game.modeId,
+        theme: theme.id,
+        now: performance.now(),
+        enabled: reportingEnabled,
+        remaining: remainingTargets - outcome.targetHits,
+        finish,
+      })) {
         void sendAnalyticsEvent(ANALYTICS_ENDPOINT, analyticsEvent);
       }
     } catch (submissionError) {
@@ -332,8 +350,14 @@ export default function App() {
   }
 
   function handleModeChange(nextModeId: string) {
+    if (nextModeId === game.modeId) {
+      return;
+    }
     setGame(changeMode(nextModeId));
     boardAnalytics.current = createBoardAnalytics();
+    if (reportingEnabled) {
+      void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { type: "mode_change", mode: nextModeId });
+    }
     setActiveAnimation(null);
     setProgressDistance(null);
     setShowEquationHelp(false);
@@ -352,8 +376,12 @@ export default function App() {
   }
 
   function handleRestart() {
+    const reset = boardAnalytics.current.recordReset(game.modeId, remainingTargets, reportingEnabled);
     setGame(restartGame(game.modeId));
     boardAnalytics.current = createBoardAnalytics();
+    if (reset) {
+      void sendAnalyticsEvent(ANALYTICS_ENDPOINT, reset);
+    }
     setActiveAnimation(null);
     setProgressDistance(null);
     resetEquationHistoryNavigation();
@@ -773,9 +801,14 @@ export default function App() {
               value={theme.id}
               onChange={(event) => {
                 const next = themes.find(item => item.id === event.target.value);
-                if (next) {
+                if (next && next.id !== theme.id) {
                   setTheme(next);
                   saveTheme(next);
+                  if (reportingEnabled) {
+                    void sendAnalyticsEvent(ANALYTICS_ENDPOINT, {
+                      type: "theme_switch", mode: game.modeId, theme: next.id,
+                    });
+                  }
                 }
               }}>
               {themes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -819,11 +852,8 @@ export default function App() {
                 disabled={!ANALYTICS_ENDPOINT}
                 onChange={(event) => {
                   const enabled = event.target.checked;
-                  setUsageStatsEnabled(enabled);
+                  applyUsageStatsPreference(enabled);
                   saveUsageStatsPreference(enabled);
-                  if (!enabled) {
-                    boardAnalytics.current.disable();
-                  }
                 }}
               />
               <span>

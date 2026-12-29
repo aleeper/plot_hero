@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test, mock } from "node:test";
+import { createServer } from "vite";
 import {
   createBoardAnalytics,
+  createPageVisit,
   loadUsageStatsPreference,
   resolveAnalyticsEndpoint,
   saveUsageStatsPreference,
@@ -20,10 +22,13 @@ const COMPLETE = { type: "complete", mode: "normal", shots: 9, targetsHit: 13, e
 const initialSchema = readFileSync(new URL("../migrations/0001_daily_game_counts.sql", import.meta.url), "utf8");
 const stateMigration = readFileSync(new URL("../migrations/0002_us_state_counts.sql", import.meta.url), "utf8");
 
+const dropoffMigration = readFileSync(new URL("../migrations/0003_dropoff_and_themes.sql", import.meta.url), "utf8");
+
 function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(initialSchema);
   db.exec(stateMigration);
+  db.exec(dropoffMigration);
   const env = {
     GAME_ORIGIN,
     COLLECTION_ENABLED: "true",
@@ -36,11 +41,22 @@ function fixture() {
           },
         }),
       }),
+      async batch(statements: { run(): Promise<{ success: boolean }> }[]) {
+        db.exec("BEGIN");
+        try {
+          const results = await Promise.all(statements.map((statement) => statement.run()));
+          db.exec("COMMIT");
+          return results;
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      },
     },
   };
-  const rows = () => db.prepare("SELECT * FROM daily_game_counts ORDER BY day, country, us_state, mode").all()
-    .map((row) => ({ ...row }));
-  return { env, rows };
+  const rows = (fields = "day, country, us_state, mode, starts, completions, completed_shots, completed_targets, completed_elapsed_seconds") =>
+    db.prepare(`SELECT ${fields} FROM daily_game_counts ORDER BY day, country, us_state, mode`).all().map((row) => ({ ...row }));
+  return { env, rows, db };
 }
 
 function request(body: string | ReadableStream, country?: string, regionCode?: string, origin = GAME_ORIGIN) {
@@ -52,30 +68,95 @@ function request(body: string | ReadableStream, country?: string, regionCode?: s
   }), { cf: { country, regionCode } });
 }
 
-test("first accepted shot starts a board once and a win sends final totals once", () => {
-  const board = createBoardAnalytics();
-  assert.deepEqual(board.acceptShot("normal", 0, true), [START]);
-  // Undo does not reset the tracker. The board supplies the final shot count after undo.
-  assert.deepEqual(board.acceptShot("normal", 10_000, true), []);
-  assert.deepEqual(board.acceptShot("normal", 22_900, true, { shots: 9, targetsHit: 13 }), [COMPLETE]);
-  assert.deepEqual(board.acceptShot("normal", 24_000, true, { shots: 10, targetsHit: 13 }), []);
+const SHOT = { mode: "normal", theme: "hero", now: 0, enabled: true, remaining: 13 };
+const THEMED_START = { ...START, theme: "hero" };
+const VISIT = { type: "visit", mode: "normal" };
+const milestone = (...reached: string[]) => ({ type: "milestones", mode: "normal", reached });
 
-  // Reset and mode changes use a fresh tracker, including for a one-shot win.
-  assert.deepEqual(createBoardAnalytics().acceptShot("expert", 14, true, { shots: 1, targetsHit: 13 }), [
-    { type: "start", mode: "expert" },
-    { type: "complete", mode: "expert", shots: 1, targetsHit: 13, elapsedSeconds: 0 },
+test("count a visit once per document, including a fresh visit on refresh", () => {
+  const firstLoad = createPageVisit();
+  assert.deepEqual(firstLoad("normal", true), VISIT);
+  assert.equal(firstLoad("normal", true), undefined);
+  assert.deepEqual(createPageVisit()("normal", true), VISIT);
+
+  const optedOutLoad = createPageVisit();
+  assert.equal(optedOutLoad("normal", false), undefined);
+  assert.equal(optedOutLoad("normal", true), undefined);
+});
+
+test("an untouched reset stays untouched after an invalid submission", async () => {
+  const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false } });
+  try {
+    const { applyShot, createGameState, remainingTargetCount } = await vite.ssrLoadModule("/src/game/engine.ts");
+    const game = createGameState("normal", 42);
+    const board = createBoardAnalytics();
+    const untouched = { type: "reset", mode: "normal", status: "untouched" };
+    assert.deepEqual(board.recordReset(game.modeId, remainingTargetCount(game), true), untouched);
+    assert.throws(() => {
+      const { nextState } = applyShot(game, "?");
+      board.acceptShot({ ...SHOT, remaining: remainingTargetCount(nextState) });
+    });
+    assert.deepEqual(board.recordReset(game.modeId, remainingTargetCount(game), true), untouched);
+    assert.deepEqual(board.acceptShot(SHOT), [THEMED_START]);
+  } finally {
+    await vite.close();
+  }
+});
+
+test("count each attempt milestone including misses and shots later undone", () => {
+  const board = createBoardAnalytics();
+  const events = Array.from({ length: 11 }, (_, index) => board.acceptShot({ ...SHOT, now: index }));
+  assert.deepEqual(events.map((event, index) => [index + 1, event]).filter(([, events]) => events.length), [
+    [1, [THEMED_START]],
+    [3, [milestone("attempts_3")]],
+    [6, [milestone("attempts_6")]],
+    [10, [milestone("attempts_10")]],
+  ]);
+  // Undo changes the game snapshot, not the lifetime of the analytics tracker.
+  assert.deepEqual(board.recordReset("normal", 13, true), {
+    type: "reset", mode: "normal", status: "in_progress", attempts: 11, remaining: 13,
+  });
+  const singleShotBoard = createBoardAnalytics();
+  singleShotBoard.acceptShot({ ...SHOT, remaining: 12 });
+  assert.deepEqual(singleShotBoard.recordReset("normal", 13, true), {
+    type: "reset", mode: "normal", status: "in_progress", attempts: 1, remaining: 13,
+  });
+});
+
+test("count every crossed target threshold once and record the first win", () => {
+  const board = createBoardAnalytics();
+  assert.deepEqual(board.acceptShot({ ...SHOT, remaining: 4 }), [
+    THEMED_START, milestone("remaining_8", "remaining_4"),
+  ]);
+  // Replay after undo reaches the same two thresholds.
+  assert.deepEqual(board.acceptShot({ ...SHOT, now: 10_000, remaining: 4 }), []);
+  const finish = { ...SHOT, now: 22_900, remaining: 0, finish: { shots: 9, targetsHit: 13 } };
+  assert.deepEqual(board.acceptShot(finish), [milestone("attempts_3", "remaining_1"), COMPLETE]);
+  assert.deepEqual(board.recordReset("normal", 0, true), { type: "reset", mode: "normal", status: "won" });
+  assert.deepEqual(board.recordReset("normal", 4, true), {
+    type: "reset", mode: "normal", status: "in_progress", attempts: 3, remaining: 4,
+  });
+  assert.deepEqual(board.acceptShot(finish), []);
+  assert.deepEqual(createBoardAnalytics().acceptShot({ ...finish, finish: { shots: 1, targetsHit: 13 } }), [
+    THEMED_START, milestone("remaining_8", "remaining_4", "remaining_1"),
+    { ...COMPLETE, shots: 1, elapsedSeconds: 0 },
   ]);
 });
 
-test("respect opt-out at board start and suppress completion after opting out mid-board", () => {
+test("opt-out suppresses reset details, milestones, and completions through the end of the board", () => {
+  const finish = { ...SHOT, now: 500, remaining: 0, finish: { shots: 2, targetsHit: 13 } };
   const board = createBoardAnalytics();
-  assert.deepEqual(board.acceptShot("normal", 0, false), []);
-  assert.deepEqual(board.acceptShot("normal", 500, true, { shots: 2, targetsHit: 13 }), []);
+  assert.equal(board.recordReset("normal", 13, false), undefined);
+  assert.deepEqual(board.acceptShot({ ...SHOT, enabled: false }), []);
+  assert.deepEqual(board.acceptShot(finish), []);
+  assert.equal(board.recordReset("normal", 0, true), undefined);
 
   const started = createBoardAnalytics();
-  assert.deepEqual(started.acceptShot("normal", 0, true), [START]);
+  assert.deepEqual(started.acceptShot(SHOT), [THEMED_START]);
   started.disable();
-  assert.deepEqual(started.acceptShot("normal", 500, true, { shots: 2, targetsHit: 13 }), []);
+  assert.deepEqual(started.acceptShot(finish), []);
+  assert.equal(started.recordReset("normal", 0, true), undefined);
+  assert.deepEqual(createBoardAnalytics().acceptShot(SHOT), [THEMED_START]);
 });
 
 test("sync usage preference when another game tab changes local storage", (context) => {
@@ -188,6 +269,44 @@ test("preserve existing totals without assigning a historical U.S. state", () =>
     ["2026-12-29", "CA", "", "expert", 2, 1, 6, 13, 39],
     ["2026-12-29", "US", "", "normal", 3, 2, 10, 26, 50],
   ]);
+  db.exec(dropoffMigration);
+  assert.deepEqual(db.prepare(`SELECT country, us_state, starts, completions, visits, resets_won, attempts_3
+    FROM daily_game_counts ORDER BY country`).all().map(Object.values), [
+    ["CA", "", 2, 1, 0, 0, 0],
+    ["US", "", 3, 2, 0, 0, 0],
+  ]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM daily_theme_counts").get().total, 0);
+  db.close();
+});
+
+test("tally reset states and milestones by mode, and group theme activity separately", async () => {
+  const { env, rows, db } = fixture();
+  const events = [
+    VISIT, VISIT, THEMED_START, { ...THEMED_START, theme: "festive" }, COMPLETE,
+    { type: "reset", mode: "normal", status: "untouched" },
+    { type: "reset", mode: "normal", status: "in_progress", attempts: 3, remaining: 4 },
+    { type: "reset", mode: "normal", status: "in_progress", attempts: 9, remaining: 13 },
+    { type: "reset", mode: "normal", status: "won" },
+    milestone("attempts_3", "remaining_8", "remaining_4"),
+    { type: "mode_change", mode: "expert" },
+    { ...milestone("attempts_3", "remaining_8"), mode: "expert" },
+    { type: "theme_switch", mode: "normal", theme: "festive" },
+    { type: "theme_switch", mode: "expert", theme: "villain" },
+  ];
+  for (const event of events) {
+    assert.equal((await worker.fetch(request(JSON.stringify(event), "US", "TX"), env)).status, 204);
+  }
+  assert.deepEqual(rows(`mode, starts, completions, visits, mode_changes, resets_untouched, resets_in_progress,
+    resets_won, reset_attempts, reset_remaining, attempts_3, remaining_8, remaining_4`).map(Object.values), [
+    ["expert", 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0],
+    ["normal", 2, 1, 2, 0, 1, 2, 1, 12, 17, 1, 1, 1],
+  ]);
+  assert.deepEqual(db.prepare(`SELECT country, us_state, mode, theme, starts, switches
+    FROM daily_theme_counts ORDER BY mode, theme`).all().map(Object.values), [
+    ["US", "TX", "expert", "villain", 0, 1],
+    ["US", "TX", "normal", "festive", 1, 1],
+    ["US", "TX", "normal", "hero", 1, 0],
+  ]);
   db.close();
 });
 
@@ -198,6 +317,16 @@ test("reject invalid input, enforce origin and disable writes when collection is
     { ...COMPLETE, shots: 0 }, { ...COMPLETE, shots: 10_001 }, { ...COMPLETE, shots: 1.5 },
     { ...COMPLETE, targetsHit: 12 }, { ...COMPLETE, elapsedSeconds: -1 },
     { ...COMPLETE, elapsedSeconds: 604_801 },
+    { ...VISIT, identifier: "test" },
+    { ...START, theme: "unknown" },
+    { type: "theme_switch", mode: "normal", theme: "hero", previous: "villain" },
+    { type: "reset", mode: "normal", status: "unknown" },
+    { type: "reset", mode: "normal", status: "untouched", attempts: 0 },
+    ...[[0, 13], [10_001, 13], [1, 0], [1, 14]].map(([attempts, remaining]) =>
+      ({ type: "reset", mode: "normal", status: "in_progress", attempts, remaining })),
+    milestone(), milestone("remaining_8", "remaining_8"), milestone("attempts_3", "attempts_6"),
+    milestone("equation"),
+
   ];
   for (const body of [...invalid.map((event) => JSON.stringify(event)), "{"]) {
     assert.equal((await worker.fetch(request(body, "US"), env)).status, 400);
@@ -223,7 +352,7 @@ test("reject invalid input, enforce origin and disable writes when collection is
     ...env, COLLECTION_ENABLED: "false",
   })).status, 503);
   assert.equal((await worker.fetch(request(JSON.stringify(START)), {
-    ...env, ANALYTICS_DB: { prepare() { throw Error("Quota"); } },
+    ...env, ANALYTICS_DB: { ...env.ANALYTICS_DB, prepare() { throw Error("Quota"); } },
   })).status, 503);
   assert.deepEqual(rows(), []);
 });

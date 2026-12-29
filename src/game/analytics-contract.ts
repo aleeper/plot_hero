@@ -1,8 +1,21 @@
 export const MAX_SHOTS = 10_000;
 export const MAX_ELAPSED_SECONDS = 7 * 24 * 60 * 60;
 
+export const ATTEMPT_MILESTONES = [
+  [3, "attempts_3"], [6, "attempts_6"], [10, "attempts_10"],
+] as const;
+export const TARGET_MILESTONES = [
+  [8, "remaining_8"], [4, "remaining_4"], [1, "remaining_1"],
+] as const;
+export type Milestone = (typeof ATTEMPT_MILESTONES | typeof TARGET_MILESTONES)[number][1];
+
 export type AnalyticsEvent =
-  | { type: "start"; mode: string }
+  | { type: "visit" | "mode_change"; mode: string }
+  | { type: "start"; mode: string; theme?: string }
+  | { type: "theme_switch"; mode: string; theme: string }
+  | { type: "reset"; mode: string; status: "untouched" | "won" }
+  | { type: "reset"; mode: string; status: "in_progress"; attempts: number; remaining: number }
+  | { type: "milestones"; mode: string; reached: Milestone[] }
   | {
       type: "complete";
       mode: string;

@@ -1,4 +1,7 @@
-import { MAX_ELAPSED_SECONDS, type AnalyticsEvent } from "./analytics-contract.ts";
+import {
+  ATTEMPT_MILESTONES, MAX_ELAPSED_SECONDS, MAX_SHOTS, TARGET_MILESTONES,
+  type AnalyticsEvent, type Milestone,
+} from "./analytics-contract.ts";
 
 const PREFERENCE_KEY = "plot-hero-usage-stats";
 const PRODUCTION_ORIGIN = "https://www.adamleeper.com";
@@ -87,8 +90,33 @@ export async function sendAnalyticsEvent(endpoint: string | undefined, event: An
   }
 }
 
+export function createPageVisit() {
+  let counted = false;
+
+  return (mode: string, enabled: boolean): AnalyticsEvent | undefined => {
+    if (counted) {
+      return;
+    }
+    counted = true;
+    if (enabled) {
+      return { type: "visit", mode };
+    }
+  };
+}
+
+interface AcceptedShot {
+  mode: string;
+  theme: string;
+  now: number;
+  enabled: boolean;
+  remaining: number;
+  finish?: { shots: number; targetsHit: number };
+}
+
 export function createBoardAnalytics() {
   let startedAt: number | undefined;
+  let attempts = 0;
+  let lowestRemaining = Infinity;
   let completed = false;
   let reporting = false;
 
@@ -96,15 +124,42 @@ export function createBoardAnalytics() {
     disable() {
       reporting = false;
     },
-    acceptShot(mode: string, now: number, enabled: boolean, finish?: { shots: number; targetsHit: number }) {
+    recordReset(mode: string, remaining: number, enabled: boolean): AnalyticsEvent | undefined {
+      if (!enabled || (attempts > 0 && !reporting)) {
+        return;
+      }
+      if (attempts === 0) {
+        return { type: "reset", mode, status: "untouched" };
+      }
+      if (remaining === 0) {
+        return { type: "reset", mode, status: "won" };
+      }
+      return { type: "reset", mode, status: "in_progress", attempts: Math.min(attempts, MAX_SHOTS), remaining };
+    },
+    acceptShot({ mode, theme, now, enabled, remaining, finish }: AcceptedShot) {
       const events: AnalyticsEvent[] = [];
       if (startedAt === undefined) {
         startedAt = now;
         reporting = enabled;
         if (reporting) {
-          events.push({ type: "start", mode });
+          events.push({ type: "start", mode, theme });
         }
       }
+
+      attempts++;
+      if (reporting && enabled) {
+        const reached: Milestone[] = [];
+        for (const [threshold, milestone] of ATTEMPT_MILESTONES) {
+          if (attempts === threshold) reached.push(milestone);
+        }
+        for (const [threshold, milestone] of TARGET_MILESTONES) {
+          if (lowestRemaining > threshold && remaining <= threshold) reached.push(milestone);
+        }
+        if (reached.length) {
+          events.push({ type: "milestones", mode, reached });
+        }
+      }
+      lowestRemaining = Math.min(lowestRemaining, remaining);
 
       if (finish && !completed) {
         completed = true;
