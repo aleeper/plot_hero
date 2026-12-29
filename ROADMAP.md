@@ -28,7 +28,8 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Implement and verify locally. Count each board once at 3, 6, and 10 accepted attempts, and once at each remaining-target threshold of 8 or fewer, 4 or fewer, and 1 or fewer. Count attempts later undone. Show milestone reach by mode in the private local report alongside updated-client starts.
 - [x] Count theme usage locally by starting theme and theme switches. Report mode changes separately from **New board** clicks.
 - [ ] Roll out drop-off and theme reporting. Apply D1 migration `0003`, deploy the Worker, and publish Pages with the updated privacy notice. Verify the production counters with controlled play.
-- [ ] Classify shots in the browser by equation family, starting with constants, lines, quadratics, higher-degree polynomials, implicit curves such as circles, and other. Track trig as an overlapping tag. Send category totals by mode and include attempts on unfinished boards. Keep equations in the browser.
+- [x] Classify accepted shots locally by equation family. Report constants, lines, quadratics, higher-degree polynomials, implicit curves, and other in the private report by mode. Count trig as an overlapping tag and include attempts on unfinished boards. Keep equations in the browser.
+- [ ] Roll out equation-family reporting. Apply migration `0004` after `0003`, then deploy the updated Worker and publish Pages with the updated privacy notice. Verify the production family counters with controlled play.
 
 ### Later in Phase 1
 

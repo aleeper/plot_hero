@@ -15,6 +15,7 @@ report, local verification, and rollout steps.
 | Milestones | When an accepted shot first reaches one or more tracked milestones | Reached milestones |
 | Completion | First winning shot on a board | Final shots, targets hit, elapsed whole seconds |
 | Theme switch | When the player selects a different theme | Destination theme |
+| Equation families | After up to 20 accepted attempts, on a 30-second timer, when a board ends, or when leaving the page | Counts by family and the number of attempts that used trig |
 
 Each document load can register one page visit. Rerenders, mode changes, and restoring a page
 from the browser's back/forward cache do not add visits. Switching modes creates a fresh board
@@ -37,9 +38,23 @@ includes pauses, and caps at seven days.
 Reporting is on by default when configured. Opting out suppresses page visits, reset clicks,
 mode changes, theme switches, and play events. A board whose first accepted shot happened while
 reporting was off, or whose reporting was turned off mid-play, stays excluded from subsequent
-milestone, completion, and reset reporting. Re-enabling reporting allows new opted-in actions,
-including an untouched reset and the next board's first accepted shot. It does not send an
-earlier visit or replay any events.
+milestone, completion, reset, and equation-family reporting. Re-enabling reporting allows new
+opted-in actions, including an untouched reset and the next board's first accepted shot.
+It does not send an earlier visit or replay any events.
+
+The browser classifies accepted equations using the plotter's parser. Horizontal constant
+functions go in **Constant**, while vertical lines and first-degree equations go in **Line**.
+Explicit degree-two and higher-degree polynomials have separate categories. Equations in implicit
+form go in **Implicit**, with first-degree equations counted as lines. Other explicit forms, such
+as variable denominators or square roots of variables, go in **Other**. This is a structural
+classification and can miss reductions that depend on algebraic cancellation. A trig function
+call adds the overlapping trig tag, including calls with constant arguments.
+
+Family counts include misses and accepted attempts later undone. A **New board** click or mode
+change sends remaining counts for the departing board. Wins, the timer, and leaving the page
+also send remaining counts, so unfinished boards can contribute. The browser keeps pending
+totals in memory and clears them on opt-out. The Worker receives only the mode, family totals,
+and trig count. A batch is dated and located at receipt.
 
 The Worker uses its own clock and Cloudflare's IP-based country and region for each request.
 Missing country and Tor map to `XX`. U.S. requests can include a state or D.C. code. Missing or
@@ -67,6 +82,10 @@ Worker logs, traces, and Issues are disabled. Aggregates have no expiry.
   volumes. They cannot match a specific start to an outcome.
 - Theme starts measure the theme at the first accepted shot. Switches count selections of
   the destination theme, including multiple switches by the same player.
+- Equation families count accepted attempts from clients with classification enabled. Each
+  classified attempt belongs to one family, and trig overlaps the family counts. The batches
+  blend won and unfinished boards. They can arrive after the shots were made or be lost if
+  the page closes before a send succeeds.
 - Divide completed-shot or elapsed-second totals by completions to estimate averages for wins.
   Sum the totals and completions before dividing across buckets. Targets hit equals the number
   of targets on a won board.

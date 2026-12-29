@@ -1,7 +1,7 @@
 import { Modal } from "./components/Modal";
 import { SelectField } from "./components/SelectField";
 import { themes, loadTheme, saveTheme } from "./themes";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import {
   createBoardAnalytics,
@@ -58,6 +58,7 @@ const ANALYTICS_ENDPOINT = resolveAnalyticsEndpoint(
 );
 
 const recordPageVisit = createPageVisit();
+const EQUATION_FAMILY_FLUSH_MS = 30_000;
 
 export default function App() {
   const [game, setGame] = useState(() => createGameState(DEFAULT_MODE_ID));
@@ -87,7 +88,23 @@ export default function App() {
     }
   }
 
+  const flushEquationFamilies = useCallback(() => {
+    const batch = boardAnalytics.current.drainEquationFamilies();
+    if (batch) {
+      void sendAnalyticsEvent(ANALYTICS_ENDPOINT, batch);
+    }
+  }, []);
+
   useEffect(() => subscribeToUsageStatsPreference(applyUsageStatsPreference), []);
+  useEffect(() => {
+    if (!reportingEnabled) return;
+    const timer = window.setInterval(flushEquationFamilies, EQUATION_FAMILY_FLUSH_MS);
+    window.addEventListener("pagehide", flushEquationFamilies);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", flushEquationFamilies);
+    };
+  }, [reportingEnabled, flushEquationFamilies]);
   useEffect(() => {
     const visit = recordPageVisit(DEFAULT_MODE_ID, reportingEnabled);
     if (visit) {
@@ -299,7 +316,7 @@ export default function App() {
 
     try {
       const submittedEquation = equationInput.trim();
-      const { nextState, plotted, outcome } = applyShot(game, submittedEquation);
+      const { nextState, plotted, outcome, classify } = applyShot(game, submittedEquation);
       setGame(nextState);
       setEquationRecallHistory((current) => [submittedEquation, ...current]);
       setError("");
@@ -339,6 +356,7 @@ export default function App() {
         enabled: reportingEnabled,
         remaining: remainingTargets - outcome.targetHits,
         finish,
+        classify,
       })) {
         void sendAnalyticsEvent(ANALYTICS_ENDPOINT, analyticsEvent);
       }
@@ -353,6 +371,7 @@ export default function App() {
     if (nextModeId === game.modeId) {
       return;
     }
+    flushEquationFamilies();
     setGame(changeMode(nextModeId));
     boardAnalytics.current = createBoardAnalytics();
     if (reportingEnabled) {
@@ -377,6 +396,7 @@ export default function App() {
 
   function handleRestart() {
     const reset = boardAnalytics.current.recordReset(game.modeId, remainingTargets, reportingEnabled);
+    flushEquationFamilies();
     setGame(restartGame(game.modeId));
     boardAnalytics.current = createBoardAnalytics();
     if (reset) {

@@ -1,6 +1,6 @@
 import {
-  ATTEMPT_MILESTONES, MAX_ELAPSED_SECONDS, MAX_SHOTS, TARGET_MILESTONES,
-  type AnalyticsEvent, type Milestone,
+  ATTEMPT_MILESTONES, EQUATION_FAMILY_BATCH_SIZE, MAX_ELAPSED_SECONDS, MAX_SHOTS, TARGET_MILESTONES,
+  type AnalyticsEvent, type EquationClassification, type Milestone,
 } from "./analytics-contract.ts";
 
 const PREFERENCE_KEY = "plot-hero-usage-stats";
@@ -86,7 +86,7 @@ export async function sendAnalyticsEvent(endpoint: string | undefined, event: An
       keepalive: true,
     });
   } catch {
-    // Gameplay is independent of delivery. Events are never queued or retried.
+    // Gameplay is independent of delivery. Failed sends are never retried.
   }
 }
 
@@ -111,6 +111,7 @@ interface AcceptedShot {
   enabled: boolean;
   remaining: number;
   finish?: { shots: number; targetsHit: number };
+  classify?: () => EquationClassification;
 }
 
 export function createBoardAnalytics() {
@@ -119,10 +120,21 @@ export function createBoardAnalytics() {
   let lowestRemaining = Infinity;
   let completed = false;
   let reporting = false;
+  let equationBatch: Extract<AnalyticsEvent, { type: "equation_families" }> | undefined;
+  let batchSize = 0;
+
+  function drainEquationFamilies() {
+    const event = equationBatch;
+    equationBatch = undefined;
+    batchSize = 0;
+    return event;
+  }
 
   return {
+    drainEquationFamilies,
     disable() {
       reporting = false;
+      drainEquationFamilies();
     },
     recordReset(mode: string, remaining: number, enabled: boolean): AnalyticsEvent | undefined {
       if (!enabled || (attempts > 0 && !reporting)) {
@@ -136,7 +148,7 @@ export function createBoardAnalytics() {
       }
       return { type: "reset", mode, status: "in_progress", attempts: Math.min(attempts, MAX_SHOTS), remaining };
     },
-    acceptShot({ mode, theme, now, enabled, remaining, finish }: AcceptedShot) {
+    acceptShot({ mode, theme, now, enabled, remaining, finish, classify }: AcceptedShot) {
       const events: AnalyticsEvent[] = [];
       if (startedAt === undefined) {
         startedAt = now;
@@ -172,6 +184,18 @@ export function createBoardAnalytics() {
           });
         }
       }
+      if (reporting && enabled && classify) {
+        const { family, trig } = classify();
+        equationBatch ??= { type: "equation_families", mode, counts: {}, trig: 0 };
+        equationBatch.counts[family] = (equationBatch.counts[family] ?? 0) + 1;
+        equationBatch.trig += Number(trig);
+        batchSize++;
+        if (finish || batchSize === EQUATION_FAMILY_BATCH_SIZE) {
+          const batch = drainEquationFamilies();
+          if (batch) events.push(batch);
+        }
+      }
+
       return events;
     },
   };

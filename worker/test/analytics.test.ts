@@ -12,6 +12,7 @@ import {
   sendAnalyticsEvent,
   subscribeToUsageStatsPreference,
 } from "../../src/game/analytics.ts";
+import { EQUATION_FAMILY_BATCH_SIZE } from "../../src/game/analytics-contract.ts";
 import { localScoreStore } from "../../src/game/storage.ts";
 import worker from "../src/index.ts";
 
@@ -23,12 +24,14 @@ const initialSchema = readFileSync(new URL("../migrations/0001_daily_game_counts
 const stateMigration = readFileSync(new URL("../migrations/0002_us_state_counts.sql", import.meta.url), "utf8");
 
 const dropoffMigration = readFileSync(new URL("../migrations/0003_dropoff_and_themes.sql", import.meta.url), "utf8");
+const familyMigration = readFileSync(new URL("../migrations/0004_equation_families.sql", import.meta.url), "utf8");
 
 function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(initialSchema);
   db.exec(stateMigration);
   db.exec(dropoffMigration);
+  db.exec(familyMigration);
   const env = {
     GAME_ORIGIN,
     COLLECTION_ENABLED: "true",
@@ -101,6 +104,75 @@ test("an untouched reset stays untouched after an invalid submission", async () 
   } finally {
     await vite.close();
   }
+});
+
+test("classify accepted equations with the plotter's syntax and an overlapping trig tag", async () => {
+  const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false } });
+  try {
+    const { applyShot, createGameState } = await vite.ssrLoadModule("/src/game/engine.ts");
+    const game = createGameState("expert", 42);
+    const examples = [
+      ["y = π / 2", "constant", false],
+      ["3", "constant", false],
+      ["x = 3", "line", false],
+      ["y = -2*x + 1", "line", false],
+      ["2*x + y = 3", "line", false],
+      ["y = x^2 - 4", "quadratic", false],
+      ["x = y*y", "quadratic", false],
+      ["y = (x/2)^2", "quadratic", false],
+      ["y = x^(1+2)", "higher_polynomial", false],
+      ["x^2 + y^2 = 25", "implicit", false],
+      ["y = sqrt(abs(x))", "other", false],
+      ["y = 1/(x + 1)", "other", false],
+      ["y = x^(-2)", "other", false],
+      ["y = sin(x)", "other", true],
+      ["y = x^2 + COS(0)", "quadratic", true],
+      ["cos(x) + y = 0", "implicit", true],
+    ];
+    for (const [equation, family, trig] of examples) {
+      assert.deepEqual(applyShot(game, equation).classify(), { family, trig }, equation);
+    }
+    assert.throws(() => applyShot(game, "y = not_an_equation"));
+    assert.throws(() => applyShot(createGameState("normal", 42), "y = sin(x)"));
+  } finally {
+    await vite.close();
+  }
+});
+
+test("send only family totals for unfinished boards and discard buffered counts on opt-out", () => {
+  const board = createBoardAnalytics();
+  const classify = () => ({ family: "quadratic", trig: true } as const);
+  const shot = { ...SHOT, mode: "expert", classify };
+  board.acceptShot(shot);
+  board.acceptShot({ ...shot, classify: () => ({ family: "line", trig: false }) });
+  assert.deepEqual(board.drainEquationFamilies(), {
+    type: "equation_families", mode: "expert", counts: { quadratic: 1, line: 1 }, trig: 1,
+  });
+  assert.equal(board.drainEquationFamilies(), undefined);
+
+  board.acceptShot(shot);
+  board.disable();
+  board.acceptShot({ ...shot, classify: () => assert.fail("Opted-out board was classified") });
+  assert.equal(board.drainEquationFamilies(), undefined);
+  const optedOut = createBoardAnalytics();
+  optedOut.acceptShot({ ...shot, enabled: false, classify: () => assert.fail("Opted-out shot was classified") });
+  assert.equal(optedOut.drainEquationFamilies(), undefined);
+});
+
+test("drain family counts at the size limit and at a win without duplicating drained attempts", () => {
+  const board = createBoardAnalytics();
+  const shot = { ...SHOT, classify: () => ({ family: "constant", trig: false } as const) };
+  const events = Array.from({ length: EQUATION_FAMILY_BATCH_SIZE }, () => board.acceptShot(shot)).flat();
+  assert.deepEqual(events.filter(({ type }) => type === "equation_families"), [
+    { type: "equation_families", mode: "normal", counts: { constant: EQUATION_FAMILY_BATCH_SIZE }, trig: 0 },
+  ]);
+  assert.equal(board.drainEquationFamilies(), undefined);
+
+  const result = board.acceptShot({ ...shot, remaining: 0, finish: { shots: 10, targetsHit: 13 } });
+  assert.deepEqual(result.at(-1), {
+    type: "equation_families", mode: "normal", counts: { constant: 1 }, trig: 0,
+  });
+  assert.equal(board.drainEquationFamilies(), undefined);
 });
 
 test("count each attempt milestone including misses and shots later undone", () => {
@@ -307,6 +379,47 @@ test("tally reset states and milestones by mode, and group theme activity separa
     ["US", "TX", "normal", "festive", 1, 1],
     ["US", "TX", "normal", "hero", 1, 0],
   ]);
+  db.close();
+});
+
+test("preserve existing counters when adding equation families and atomically sum family batches", async () => {
+  const migrationDb = new DatabaseSync(":memory:");
+  migrationDb.exec(initialSchema);
+  migrationDb.exec(stateMigration);
+  migrationDb.exec(dropoffMigration);
+  migrationDb.exec(`INSERT INTO daily_game_counts (day, country, us_state, mode, starts, resets_in_progress)
+    VALUES ('2026-12-29', 'US', 'CA', 'normal', 9, 4)`);
+  migrationDb.exec(familyMigration);
+  assert.deepEqual(Object.values(migrationDb.prepare(`SELECT us_state, starts, resets_in_progress, family_line, trig_attempts
+    FROM daily_game_counts`).get()), ["CA", 9, 4, 0, 0]);
+  migrationDb.close();
+
+  const { env, rows, db } = fixture();
+  const event = { type: "equation_families", mode: "expert", counts: { line: 2, implicit: 1 }, trig: 1 };
+  const responses = await Promise.all([
+    event, event, { ...event, mode: "normal", counts: { quadratic: 3 }, trig: 0 },
+  ].map((batch) => worker.fetch(request(JSON.stringify(batch), "US", "CA"), env)));
+  assert.ok(responses.every((response) => response.status === 204));
+  assert.deepEqual(rows("us_state, mode, family_line, family_quadratic, family_implicit, trig_attempts").map(Object.values), [
+    ["CA", "expert", 4, 0, 2, 2],
+    ["CA", "normal", 0, 3, 0, 0],
+  ]);
+  db.close();
+});
+
+test("reject invalid family counts, trig totals, and fields outside the summary", async () => {
+  const { env, rows, db } = fixture();
+  const batch = { type: "equation_families", mode: "expert", counts: { other: 1 }, trig: 1 };
+  const invalid = [
+    { ...batch, counts: {} }, { ...batch, counts: [] }, { ...batch, counts: { equation: 1 } },
+    { ...batch, counts: { line: 0 } }, { ...batch, counts: { line: 1.5 } },
+    { ...batch, counts: { line: 15, quadratic: 6 } }, { ...batch, trig: 2 },
+    { ...batch, trig: "1" }, { ...batch, mode: "normal" }, { ...batch, shots: [1] },
+  ];
+  for (const event of invalid) {
+    assert.equal((await worker.fetch(request(JSON.stringify(event), "US"), env)).status, 400);
+  }
+  assert.deepEqual(rows(), []);
   db.close();
 });
 

@@ -200,7 +200,7 @@ export function applyShot(state: GameState, equationInput: string) {
     totalScore,
   };
 
-  return { nextState, plotted, outcome };
+  return { nextState, plotted, outcome, classify: parsed.classify };
 }
 
 export function undoLastShot(state: GameState) {

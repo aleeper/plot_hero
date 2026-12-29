@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { EQUATION_FAMILIES } from "../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../src/game/config.ts";
 import { themes } from "../src/themes.ts";
 
@@ -41,6 +42,12 @@ function readRows(query) {
 const columns = new Set(readRows("PRAGMA table_info(daily_game_counts)").map(({ name }) => name));
 const hasState = columns.has("us_state");
 const hasDropoff = columns.has("visits");
+const hasFamilies = columns.has("family_constant");
+const familyLabels = {
+  constant: "Constant", line: "Line", quadratic: "Quadratic",
+  higher_polynomial: "Higher polynomial", implicit: "Implicit", other: "Other",
+};
+const familyFields = EQUATION_FAMILIES.map((family) => `family_${family}`);
 const dropoffFields = [
   "visits", "mode_changes", "resets_untouched", "resets_in_progress", "resets_won",
   "reset_attempts", "reset_remaining", "attempts_3", "attempts_6", "attempts_10",
@@ -82,6 +89,14 @@ const themeCounts = hasDropoff ? readRows(`
   SELECT theme, SUM(starts) AS starts, SUM(switches) AS switches
   FROM daily_theme_counts WHERE day BETWEEN '${firstDay}' AND '${lastDay}'
   GROUP BY theme ORDER BY starts DESC, switches DESC, theme;
+`) : [];
+
+const families = hasFamilies ? readRows(`
+  SELECT mode, ${familyFields.map((key) => `SUM(${key}) AS ${key}`).join(", ")},
+         SUM(trig_attempts) AS trig_attempts
+  FROM daily_game_counts WHERE day BETWEEN '${firstDay}' AND '${lastDay}'
+  GROUP BY mode HAVING ${familyFields.map((key) => `SUM(${key})`).join(" + ")} > 0
+  ORDER BY mode;
 `) : [];
 
 const rows = readRows(query);
@@ -180,6 +195,14 @@ const dropoffReport = hasDropoff ? `
     ]) : ""}
 ` : "<section>Visit, reset, milestone, and theme counts are unavailable before the drop-off migration.</section>";
 
+const familyReport = families.length
+  ? countTable("Equation families by mode", "Mode", families, (row) => modeLabel(row.mode), [
+    ["Classified attempts", (row) => number.format(familyFields.reduce((sum, key) => sum + row[key], 0))],
+    ...EQUATION_FAMILIES.map((family) => [familyLabels[family], count(`family_${family}`)]),
+    ["With trig (overlaps families)", count("trig_attempts")],
+  ])
+  : hasFamilies ? "<section>No classified attempts were recorded in this period.</section>" : "";
+
 function stat(label, value) {
   return `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 }
@@ -245,6 +268,7 @@ const report = `<!doctype html>
       ${chart("By mode", "Mode", groups("mode"), modeLabel)}
     </div>` : "<section>No starts or completions were recorded in this period.</section>"}
   ${dropoffReport}
+  ${familyReport}
   <footer>Counts are approximate. Starts, completions, and milestones are recorded independently.
     Drop-off and theme counts cover the updated client only.</footer>
 </main>

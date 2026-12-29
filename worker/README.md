@@ -38,10 +38,15 @@ before play and confirm it is empty. Then check the following.
    shot is accepted.
 5. Open a second tab, turn off reporting there, and play and refresh the first tab. Confirm
    the checkbox syncs and the counts stay fixed after opting out. Local high scores still work.
+6. Re-enable reporting and start a fresh board in Expert mode. Accept `y = x^2 + cos(0)` and
+   `x^2 + y^2 = 25`, then click **New board** on the unfinished board. Expect one quadratic, one
+   implicit equation, and one overlapping trig count in Expert. Undoing an accepted shot before
+   the reset should give the same family totals.
 
 To verify the upgrade, seed known totals on a database at migration `0002`. Apply `0003` locally
-and confirm the country, U.S. state, start, and completion totals match the earlier report,
-with the new counters at zero. Test counters stay in the local D1 emulator under
+and confirm the country, U.S. state, start, and completion totals match the earlier report.
+Repeat with a database at migration `0003` to verify that `0004` preserves the existing counters
+and initializes family counts at zero. Test counters stay in the local D1 emulator under
 `worker/.wrangler/`. Use a separate checkout if you already have local data you want to keep.
 
 ## Cloudflare setup
@@ -92,15 +97,15 @@ curl -i -X OPTIONS 'https://plot-hero-analytics.adamleeper-cloudflare.workers.de
 Expect HTTP 204 and `Access-Control-Allow-Origin: https://www.adamleeper.com`. Repeat with
 `Origin: http://127.0.0.1:4173` and expect HTTP 403.
 
-## Drop-off and theme rollout
+## Drop-off, theme, and equation-family rollout
 
-The drop-off and theme counters, report, and privacy notice have been verified locally. Production
-still uses the U.S. state schema and the earlier client. After rollout approval, apply migration
-`0003_dropoff_and_themes.sql` remotely, deploy the Worker, then publish the updated Pages game and
-privacy notice together. The additive migration preserves the historical totals and the Worker
-accepts old start and completion payloads during the transition. The new counters have no
-historical backfill. After the Pages release, verify the new counts in the private production
-report with controlled play.
+The drop-off, theme, and equation-family counters, report, and privacy notice have been verified
+locally. Production still uses the U.S. state schema and the earlier client. After rollout
+approval, apply migrations `0003_dropoff_and_themes.sql` and `0004_equation_families.sql` remotely,
+deploy the Worker, then publish the updated Pages game and privacy notice together. The additive
+migrations preserve historical totals and the Worker accepts old start and completion payloads
+during the transition. The new counters have no historical backfill. After the Pages release,
+verify the new counts in the private production report with controlled play.
 
 ## Enable reporting and query counts
 
@@ -123,12 +128,13 @@ npm --prefix worker run report -- --days 90
 Open `worker/.wrangler/usage.html`. It shows the last 30 UTC days by default, with a daily
 chart, country, U.S. state, and mode breakdowns, and averages for completed games. Once migration
 `0003` is present, it also shows page visits, **New board** outcomes, average attempts and targets
-left at in-progress resets, milestone reach by mode, and theme usage. Rerun the command to refresh it.
+left at in-progress resets, milestone reach by mode, and theme usage. With migration `0004`,
+it also shows equation families and overlapping trig counts by mode. Rerun the command to refresh it.
 The script reads D1 and writes an HTML file on your machine. Add `--local` to report on emulator
 data and write `usage-local.html`.
 
 Run this authenticated query from `worker/`, or open D1 in the Cloudflare dashboard and run the
-contents of [counts.sql](counts.sql) in its console after applying migration `0003`. Theme counts
+contents of [counts.sql](counts.sql) in its console after applying migration `0004`. Theme counts
 are available in the report and in the `daily_theme_counts` aggregate table.
 
 ```sh

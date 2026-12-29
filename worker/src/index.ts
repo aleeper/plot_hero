@@ -1,6 +1,6 @@
 import {
-  ATTEMPT_MILESTONES, MAX_ELAPSED_SECONDS, MAX_SHOTS, TARGET_MILESTONES,
-  type AnalyticsEvent, type Milestone,
+  ATTEMPT_MILESTONES, EQUATION_FAMILIES, EQUATION_FAMILY_BATCH_SIZE, MAX_ELAPSED_SECONDS, MAX_SHOTS,
+  TARGET_MILESTONES, type AnalyticsEvent, type EquationFamilyCounts, type Milestone,
 } from "../../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../../src/game/config.ts";
 import { themes } from "../../src/themes.ts";
@@ -10,6 +10,7 @@ const US_STATE_CODES = new Set(
   ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO " +
     "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split(" "),
 );
+const FAMILY_KEYS = new Set<string>(EQUATION_FAMILIES);
 const THEME_IDS = new Set(themes.map(({ id }) => id));
 const ATTEMPT_KEYS = new Set<string>(ATTEMPT_MILESTONES.map(([, key]) => key));
 const MILESTONE_KEYS = new Set<string>([...ATTEMPT_KEYS, ...TARGET_MILESTONES.map(([, key]) => key)]);
@@ -53,8 +54,9 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
     return undefined;
   }
 
-  const { type, mode, shots, targetsHit, elapsedSeconds, theme, status, attempts, remaining, reached } =
-    value as Record<string, unknown>;
+  const {
+    type, mode, shots, targetsHit, elapsedSeconds, theme, status, attempts, remaining, reached, counts, trig,
+  } = value as Record<string, unknown>;
   if (typeof mode !== "string" || !Object.hasOwn(MODE_CONFIGS, mode)) {
     return undefined;
   }
@@ -81,6 +83,11 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
     return { type, mode, reached };
   }
 
+  if (type === "equation_families" && fieldCount === 4 && validFamilyCounts(counts, trig) &&
+      typeof trig === "number" && (trig === 0 || MODE_CONFIGS[mode].math.allowTrig)) {
+    return { type, mode, counts, trig };
+  }
+
   if (type === "complete" && fieldCount === 5 &&
       boundedInteger(shots, 1, MAX_SHOTS) &&
       targetsHit === MODE_CONFIGS[mode].generation.targetCount &&
@@ -94,6 +101,20 @@ function validMilestones(reached: unknown): reached is Milestone[] {
     reached.every((key) => typeof key === "string" && MILESTONE_KEYS.has(key)) &&
     new Set(reached).size === reached.length &&
     reached.filter((key) => ATTEMPT_KEYS.has(key)).length <= 1;
+}
+
+function validFamilyCounts(counts: unknown, trig: unknown): counts is EquationFamilyCounts {
+  if (!counts || typeof counts !== "object" || Array.isArray(counts)) {
+    return false;
+  }
+  let total = 0;
+  for (const [family, count] of Object.entries(counts)) {
+    if (!FAMILY_KEYS.has(family) || !boundedInteger(count, 1, EQUATION_FAMILY_BATCH_SIZE)) {
+      return false;
+    }
+    total += count;
+  }
+  return total > 0 && total <= EQUATION_FAMILY_BATCH_SIZE && boundedInteger(trig, 0, total);
 }
 
 function gameIncrements(event: Exclude<AnalyticsEvent, { type: "theme_switch" }>): Record<string, number> {
@@ -114,6 +135,11 @@ function gameIncrements(event: Exclude<AnalyticsEvent, { type: "theme_switch" }>
       return event.status === "untouched" ? { resets_untouched: 1 } : { resets_won: 1 };
     case "milestones":
       return Object.fromEntries(event.reached.map((milestone) => [milestone, 1]));
+    case "equation_families":
+      return {
+        ...Object.fromEntries(Object.entries(event.counts).map(([family, count]) => [`family_${family}`, count])),
+        trig_attempts: event.trig,
+      };
   }
 }
 
@@ -123,7 +149,7 @@ function increment(
   dimensions: Record<string, string>,
   counts: Record<string, number>,
 ) {
-  // Column names come from the schema keys and the validated milestone allowlist.
+  // Column names come from the schema keys and validated milestone and family allowlists.
   const keys = Object.keys(dimensions);
   const counters = Object.keys(counts);
   const fields = [...keys, ...counters];

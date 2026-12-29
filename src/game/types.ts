@@ -1,3 +1,5 @@
+import type { EquationClassification } from "./analytics-contract";
+
 export type BlobKind = "target" | "blocker";
 
 export type EquationKind = "y" | "x" | "implicit";
@@ -80,6 +82,7 @@ export interface StoredGraph {
 }
 
 export interface ParsedEquation {
+  classify(): EquationClassification;
   kind: EquationKind;
   normalizedInput: string;
   evaluate: (x: number, y: number) => number;

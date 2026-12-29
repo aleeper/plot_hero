@@ -1,5 +1,6 @@
 import { Parser } from "expr-eval";
 import { MODE_CONFIGS } from "./config";
+import { equationFamily } from "./equation-family";
 import type { ModeConfig, ParsedEquation } from "./types";
 
 const BASE_FUNCTIONS = new Set([
@@ -85,7 +86,7 @@ function validateIdentifiers(expression: string, mode: ModeConfig) {
 function compileExpression(source: string) {
   const expression = parser.parse(source);
 
-  return (x: number, y: number) => {
+  function evaluate(x: number, y: number) {
     const value = expression.evaluate({
       x,
       y,
@@ -98,24 +99,31 @@ function compileExpression(source: string) {
     }
 
     return value;
-  };
+  }
+  return { expression, evaluate };
+}
+
+function usesTrig(input: string) {
+  return (input.match(/[a-z_][a-z0-9_]*/g) ?? []).some((identifier) => TRIG_FUNCTIONS.has(identifier));
 }
 
 function buildExplicitY(exprSource: string, normalizedInput: string): ParsedEquation {
-  const evaluateExpr = compileExpression(exprSource);
+  const { expression, evaluate: evaluateExpr } = compileExpression(exprSource);
   return {
     kind: "y",
     normalizedInput,
+    classify: () => ({ family: equationFamily("y", expression), trig: usesTrig(normalizedInput) }),
     evaluate: (x, y) => y - evaluateExpr(x, y),
     solveForY: (x) => evaluateExpr(x, 0),
   };
 }
 
 function buildExplicitX(exprSource: string, normalizedInput: string): ParsedEquation {
-  const evaluateExpr = compileExpression(exprSource);
+  const { expression, evaluate: evaluateExpr } = compileExpression(exprSource);
   return {
     kind: "x",
     normalizedInput,
+    classify: () => ({ family: equationFamily("x", expression), trig: usesTrig(normalizedInput) }),
     evaluate: (x, y) => x - evaluateExpr(x, y),
     solveForX: (y) => evaluateExpr(0, y),
   };
@@ -127,7 +135,11 @@ function buildImplicit(lhs: string, rhs: string, normalizedInput: string): Parse
   return {
     kind: "implicit",
     normalizedInput,
-    evaluate: (x, y) => lhsExpr(x, y) - rhsExpr(x, y),
+    classify: () => ({
+      family: equationFamily("implicit", lhsExpr.expression, rhsExpr.expression),
+      trig: usesTrig(normalizedInput),
+    }),
+    evaluate: (x, y) => lhsExpr.evaluate(x, y) - rhsExpr.evaluate(x, y),
   };
 }
 
