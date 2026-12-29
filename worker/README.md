@@ -62,6 +62,10 @@ npm run wrangler -- d1 execute ANALYTICS_DB --env production --remote --command 
 Check that the production query shows an empty table on a fresh deployment. Confirm the deployed
 route accepts preflight from the Pages origin before connecting the site. This check writes no rows.
 
+When rolling out U.S. state reporting to an existing deployment, publish the updated privacy notice
+first. Apply the D1 migration immediately before deploying the updated Worker. The migration
+preserves earlier U.S. totals under **Unknown state**. Reporting pauses between those two steps.
+
 ```sh
 curl -i -X OPTIONS 'https://plot-hero-analytics.adamleeper-cloudflare.workers.dev/events' \
   -H 'Origin: https://www.adamleeper.com' \
@@ -81,6 +85,20 @@ the game. Production builds report only on the game's published HTTPS origin,
 `https://www.adamleeper.com`. Local development uses
 a separate loopback setting and local D1 database. The Worker deploy is separate from Pages.
 
+## View a local report
+
+From the repository root, use your existing Wrangler login to generate the latest report.
+
+```sh
+npm --prefix worker run report
+npm --prefix worker run report -- --days 90
+```
+
+Open `worker/.wrangler/usage.html`. It shows the last 30 UTC days by default, with a daily
+chart, country, U.S. state, and mode breakdowns, and averages for completed games. Rerun the command
+to refresh it. The script reads D1 and writes an HTML file on your machine. Add `--local`
+to report on emulator data instead and write `usage-local.html`.
+
 Run this authenticated query from `worker/`, or open D1 in the Cloudflare dashboard and run the
 contents of [counts.sql](counts.sql) in its console.
 
@@ -88,7 +106,7 @@ contents of [counts.sql](counts.sql) in its console.
 npm run wrangler -- d1 execute ANALYTICS_DB --env production --remote --command "$(cat counts.sql)"
 ```
 
-Players can turn off **Share gameplay statistics** in Settings. The preference is saved in the
+Players can turn off **Share anonymous gameplay statistics** in Settings. The preference is saved in the
 browser. Turning it off during a board also suppresses that board's completion. Turning it on applies
 to the next board's first accepted shot. To disable reporting site-wide, delete the GitHub Actions
 variable and rebuild Pages. To stop writes immediately, set production `COLLECTION_ENABLED` to

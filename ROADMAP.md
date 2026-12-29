@@ -6,7 +6,7 @@ Keep classroom play free, ad-free, and usable without student accounts. Measure 
 
 ## Phase 1 — Measure adoption
 
-**Start here.** The owner has created a Cloudflare account. Check what is provisioned before creating resources. Target $0/month using Workers Free on `workers.dev` and D1 Free for aggregate counters. The first milestone is to see games started and completed by day, country, and mode in a private D1 query. The dashboard can come later.
+Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is to understand adoption and where play stalls while keeping analytics optional and aggregate-only. See the [analytics design](worker/ANALYTICS.md) and [private reporting guide](worker/README.md).
 
 ### First analytics milestone
 
@@ -18,10 +18,18 @@ Keep classroom play free, ad-free, and usable without student accounts. Measure 
 - [x] Make reporting optional and verify that missing configuration, blocked requests, offline play and quota errors leave gameplay and [local high scores](src/game/storage.ts) working.
 - [x] Review logging and retention settings, add the privacy notice to the site build, and verify aggregate counts with a controlled local test. Document the query and how to disable reporting.
 - [x] Confirm Cloudflare resources, deploy the Worker and D1 migration, verify the production endpoint and configure the Pages release with the privacy notice and reporting enabled.
+- [x] Build a local HTML report with daily trends, geography and mode breakdowns, and averages for wins. Test the U.S. state migration locally and preserve historical country totals.
 
-### After the first counts
+### Next — release state reporting and measure drop-off
 
-- [ ] Build a private, access-controlled dashboard showing trends, country and mode breakdowns, starts, completions, and completed-game averages. Consider aggregate hourly counts to understand classroom usage.
+- [ ] Publish the updated Pages privacy notice, then apply the U.S. state migration and deploy the Worker. Verify production with the local report.
+- [ ] Count one page visit per load, including refreshes. Count each **New board** click and record whether the previous board was untouched, in progress, or won. For in-progress resets, summarize accepted attempts and targets remaining.
+- [ ] Count each board once at 3, 6, and 10 accepted attempts, and once at each remaining-target threshold of 8 or fewer, 4 or fewer, and 1 or fewer. Count attempts later undone. Show milestone reach by mode in the local report and use it to estimate where play drops off. Validate the counters with controlled local play before deploying.
+- [ ] Classify shots in the browser by equation family, starting with constants, lines, quadratics, higher-degree polynomials, implicit curves such as circles, and other. Track trig as an overlapping tag. Send category totals by mode and include attempts on unfinished boards. Keep equations in the browser.
+
+### Later in Phase 1
+
+- [ ] Build a private, access-controlled dashboard if the local report becomes cumbersome. Consider hourly aggregates for time-of-day trends.
 - [ ] Add a cached public worldwide games-played counter showing only the overall total.
 - [ ] Add a For Teachers page with an optional external donation link for adults.
 

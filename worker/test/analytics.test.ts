@@ -13,10 +13,13 @@ const GAME_ORIGIN = "https://www.adamleeper.com";
 const ENDPOINT = "https://plot-hero-analytics.example.workers.dev/events";
 const START = { type: "start", mode: "normal" } as const;
 const COMPLETE = { type: "complete", mode: "normal", shots: 9, targetsHit: 13, elapsedSeconds: 22 } as const;
+const initialSchema = readFileSync(new URL("../migrations/0001_daily_game_counts.sql", import.meta.url), "utf8");
+const stateMigration = readFileSync(new URL("../migrations/0002_us_state_counts.sql", import.meta.url), "utf8");
 
 function fixture() {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(new URL("../migrations/0001_daily_game_counts.sql", import.meta.url), "utf8"));
+  db.exec(initialSchema);
+  db.exec(stateMigration);
   const env = {
     GAME_ORIGIN,
     COLLECTION_ENABLED: "true",
@@ -31,18 +34,18 @@ function fixture() {
       }),
     },
   };
-  const rows = () => db.prepare("SELECT * FROM daily_game_counts ORDER BY day, country, mode").all()
+  const rows = () => db.prepare("SELECT * FROM daily_game_counts ORDER BY day, country, us_state, mode").all()
     .map((row) => ({ ...row }));
   return { env, rows };
 }
 
-function request(body: string | ReadableStream, country?: string, origin = GAME_ORIGIN) {
+function request(body: string | ReadableStream, country?: string, regionCode?: string, origin = GAME_ORIGIN) {
   return Object.assign(new Request(ENDPOINT, {
     method: "POST",
     body,
     headers: { Origin: origin, "Content-Type": "application/json" },
     duplex: "half",
-  }), { cf: { country } });
+  }), { cf: { country, regionCode } });
 }
 
 test("first accepted shot starts a board once and a win sends final totals once", () => {
@@ -106,25 +109,42 @@ test("store only server-dated aggregates and sum overlapping writes", async () =
   try {
     const { env, rows } = fixture();
     const events = [
-      [START, "US"], [START, "US"], [COMPLETE, "US"], [COMPLETE, "US"],
-      [{ ...START, mode: "expert" }, "US"], [START, "CA"], [START, "T1"], [START, undefined],
+      [START, "US", "TX"], [START, "US", "TX"], [COMPLETE, "US", "TX"], [COMPLETE, "US", "TX"],
+      [{ ...START, mode: "expert" }, "US", "TX"], [START, "US", "CA"],
+      [START, "US"], [START, "US", "XX"], [START, "CA", "CA"], [START, "T1", "TX"], [START, undefined],
     ] as const;
-    const responses = await Promise.all(events.map(([event, country]) =>
-      worker.fetch(request(JSON.stringify(event), country), env)));
+    const responses = await Promise.all(events.map(([event, country, state]) =>
+      worker.fetch(request(JSON.stringify(event), country, state), env)));
     assert.ok(responses.every((response) => response.status === 204));
 
     mock.timers.setTime(new Date("2026-12-31T00:00:00Z").valueOf());
-    assert.equal((await worker.fetch(request(JSON.stringify(COMPLETE), "US"), env)).status, 204);
+    assert.equal((await worker.fetch(request(JSON.stringify(COMPLETE), "US", "TX"), env)).status, 204);
     assert.deepEqual(rows().map(Object.values), [
-      ["2026-12-30", "CA", "normal", 1, 0, 0, 0, 0],
-      ["2026-12-30", "US", "expert", 1, 0, 0, 0, 0],
-      ["2026-12-30", "US", "normal", 2, 2, 18, 26, 44],
-      ["2026-12-30", "XX", "normal", 2, 0, 0, 0, 0],
-      ["2026-12-31", "US", "normal", 0, 1, 9, 13, 22],
+      ["2026-12-30", "CA", "", "normal", 1, 0, 0, 0, 0],
+      ["2026-12-30", "US", "", "normal", 2, 0, 0, 0, 0],
+      ["2026-12-30", "US", "CA", "normal", 1, 0, 0, 0, 0],
+      ["2026-12-30", "US", "TX", "expert", 1, 0, 0, 0, 0],
+      ["2026-12-30", "US", "TX", "normal", 2, 2, 18, 26, 44],
+      ["2026-12-30", "XX", "", "normal", 2, 0, 0, 0, 0],
+      ["2026-12-31", "US", "TX", "normal", 0, 1, 9, 13, 22],
     ]);
   } finally {
     mock.timers.reset();
   }
+});
+
+test("preserve existing totals without assigning a historical U.S. state", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(initialSchema);
+  db.exec(`INSERT INTO daily_game_counts VALUES
+    ('2026-12-29', 'US', 'normal', 3, 2, 10, 26, 50),
+    ('2026-12-29', 'CA', 'expert', 2, 1, 6, 13, 39)`);
+  db.exec(stateMigration);
+  assert.deepEqual(db.prepare("SELECT * FROM daily_game_counts ORDER BY country").all().map(Object.values), [
+    ["2026-12-29", "CA", "", "expert", 2, 1, 6, 13, 39],
+    ["2026-12-29", "US", "", "normal", 3, 2, 10, 26, 50],
+  ]);
+  db.close();
 });
 
 test("reject invalid input, enforce origin and disable writes when collection is paused", async () => {
@@ -146,7 +166,7 @@ test("reject invalid input, enforce origin and disable writes when collection is
     },
   });
   assert.equal((await worker.fetch(request(oversized), env)).status, 413);
-  assert.equal((await worker.fetch(request(JSON.stringify(START), "US", "http://127.0.0.1:4173"), env)).status, 403);
+  assert.equal((await worker.fetch(request(JSON.stringify(START), "US", undefined, "http://127.0.0.1:4173"), env)).status, 403);
   const preflight = await worker.fetch(new Request(ENDPOINT, {
     method: "OPTIONS",
     headers: { Origin: GAME_ORIGIN, "Access-Control-Request-Method": "POST" },

@@ -1,6 +1,6 @@
 # Analytics design
 
-Plot Hero measures game adoption by UTC day, approximate country, and mode.
+Plot Hero measures game adoption by UTC day, approximate country, U.S. state when available, and mode.
 See the [setup and reporting guide](README.md) for the private query and deployment controls.
 
 ## What we collect
@@ -16,17 +16,19 @@ undone shots. New boards and mode changes reset the markers. Elapsed time runs f
 accepted shot to the winning shot, includes pauses, and caps at seven days.
 Reporting is on by default when configured. Opting out mid-board suppresses its completion.
 
-The Worker uses its own clock and Cloudflare's country for each request. Missing country and Tor
-map to `XX`. Each D1 row contains start and completion counts and sums of completed shots,
+The Worker uses its own clock and Cloudflare's IP-based country and region for each request.
+Missing country and Tor map to `XX`. U.S. requests can include a state or D.C. code. Missing
+or unrecognized state codes and historical U.S. totals appear as **Unknown state**. Each D1 row
+contains start and completion counts and sums of completed shots,
 targets, and elapsed seconds. The [Worker](src/index.ts) validates event fields, including the
-10,000-shot limit and the expected target count for a win. Cloudflare processes network information for delivery and country
-lookup. Equations, individual shots, IP addresses, player identifiers, and student information
+10,000-shot limit and the expected target count for a win. Cloudflare processes network information
+for delivery and location lookup. Equations, individual shots, IP addresses, player identifiers, and student information
 are excluded from analytics storage. Worker logs, traces, and Issues are disabled. Aggregates have
 no expiry.
 
 ## What we can infer
 
-- Compare approximate play volume and trends across days, countries, and modes.
+- Compare approximate play volume and trends across days, countries, U.S. states, and modes.
 - Divide completed-shot or elapsed-second totals by completions to estimate averages for wins.
   Sum both the totals and completions before dividing across buckets. Targets hit currently equals
   the number of targets on a won board.

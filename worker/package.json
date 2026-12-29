@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --ip 127.0.0.1",
-    "wrangler": "wrangler"
+    "wrangler": "wrangler",
+    "report": "node report.mjs"
   },
   "devDependencies": {
     "wrangler": "4.177.0"

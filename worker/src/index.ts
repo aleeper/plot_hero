@@ -2,11 +2,15 @@ import { MAX_ELAPSED_SECONDS, MAX_SHOTS, type AnalyticsEvent } from "../../src/g
 import { MODE_CONFIGS } from "../../src/game/config.ts";
 
 const MAX_BODY_BYTES = 256;
+const US_STATE_CODES = new Set(
+  ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO " +
+    "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split(" "),
+);
 const UPSERT_COUNTS = `
   INSERT INTO daily_game_counts
-    (day, country, mode, starts, completions, completed_shots, completed_targets, completed_elapsed_seconds)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT (day, country, mode) DO UPDATE SET
+    (day, country, us_state, mode, starts, completions, completed_shots, completed_targets, completed_elapsed_seconds)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (day, country, us_state, mode) DO UPDATE SET
     starts = starts + excluded.starts,
     completions = completions + excluded.completions,
     completed_shots = completed_shots + excluded.completed_shots,
@@ -26,11 +30,17 @@ interface Env {
   };
 }
 
-type EdgeRequest = Request & { cf?: { country?: unknown } };
+type EdgeRequest = Request & { cf?: { country?: unknown; regionCode?: unknown } };
 
 function countryCode(country: unknown) {
   // Cloudflare uses XX for unknown and T1 for Tor.
   return typeof country === "string" && /^[A-Z]{2}$/.test(country) ? country : "XX";
+}
+
+function usStateCode(country: string, regionCode: unknown) {
+  return country === "US" && typeof regionCode === "string" && US_STATE_CODES.has(regionCode)
+    ? regionCode
+    : "";
 }
 
 function boundedInteger(value: unknown, min: number, max: number): value is number {
@@ -134,9 +144,10 @@ export default {
 
     const { event } = result;
     const complete = event.type === "complete";
+    const country = countryCode(request.cf?.country);
     try {
       const write = await env.ANALYTICS_DB.prepare(UPSERT_COUNTS).bind(
-        day, countryCode(request.cf?.country), event.mode,
+        day, country, usStateCode(country, request.cf?.regionCode), event.mode,
         complete ? 0 : 1, complete ? 1 : 0,
         complete ? event.shots : 0,
         complete ? event.targetsHit : 0,

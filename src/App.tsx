@@ -867,7 +867,7 @@ export default function App() {
                   padding: "0.9rem",
                 }}
               >
-                <strong>Show Diagnostics Panel</strong>
+                <span>Show Diagnostics Panel</span>
                 <input
                   type="checkbox"
                   checked={showDiagnostics}
@@ -889,7 +889,7 @@ export default function App() {
                   }}
                 />
                 <span>
-                  Share gameplay statistics
+                  Share anonymous gameplay statistics
                   {!ANALYTICS_ENDPOINT ? (
                     <small style={{ display: "block", color: "var(--muted)" }}>
                       Reporting is unavailable here.
