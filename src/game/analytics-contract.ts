@@ -30,4 +30,5 @@ export type AnalyticsEvent =
       shots: number;
       targetsHit: number;
       elapsedSeconds: number;
+      scoreBucket?: number;
     };

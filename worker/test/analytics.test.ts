@@ -13,6 +13,7 @@ import {
   subscribeToUsageStatsPreference,
 } from "../../src/game/analytics.ts";
 import { EQUATION_FAMILY_BATCH_SIZE } from "../../src/game/analytics-contract.ts";
+import { estimateScorePercentile } from "../../src/game/score.ts";
 import { localScoreStore } from "../../src/game/storage.ts";
 import worker from "../src/index.ts";
 
@@ -25,29 +26,38 @@ const stateMigration = readFileSync(new URL("../migrations/0002_us_state_counts.
 
 const dropoffMigration = readFileSync(new URL("../migrations/0003_dropoff_and_themes.sql", import.meta.url), "utf8");
 const familyMigration = readFileSync(new URL("../migrations/0004_equation_families.sql", import.meta.url), "utf8");
+const publicStatsMigration = readFileSync(new URL("../migrations/0005_public_stats.sql", import.meta.url), "utf8");
 
-function fixture() {
+function fixture(beforePublicStats?: (db: DatabaseSync) => void) {
   const db = new DatabaseSync(":memory:");
   db.exec(initialSchema);
   db.exec(stateMigration);
   db.exec(dropoffMigration);
   db.exec(familyMigration);
+  beforePublicStats?.(db);
+  db.exec(publicStatsMigration);
   const env = {
     GAME_ORIGIN,
     COLLECTION_ENABLED: "true",
     ANALYTICS_DB: {
       prepare: (sql: string) => ({
         bind: (...values: (string | number)[]) => ({
+          async all() {
+            return { success: true, results: db.prepare(sql).all(...values) };
+          },
           async run() {
+            return this.runSync();
+          },
+          runSync() {
             db.prepare(sql).run(...values);
             return { success: true };
           },
         }),
       }),
-      async batch(statements: { run(): Promise<{ success: boolean }> }[]) {
+      async batch(statements: { runSync(): { success: boolean } }[]) {
         db.exec("BEGIN");
         try {
-          const results = await Promise.all(statements.map((statement) => statement.run()));
+          const results = statements.map((statement) => statement.runSync());
           db.exec("COMMIT");
           return results;
         } catch (error) {
@@ -168,7 +178,7 @@ test("drain family counts at the size limit and at a win without duplicating dra
   ]);
   assert.equal(board.drainEquationFamilies(), undefined);
 
-  const result = board.acceptShot({ ...shot, remaining: 0, finish: { shots: 10, targetsHit: 13 } });
+  const result = board.acceptShot({ ...shot, remaining: 0, finish: { shots: 10, targetsHit: 13, score: 23 } });
   assert.deepEqual(result.at(-1), {
     type: "equation_families", mode: "normal", counts: { constant: 1 }, trig: 0,
   });
@@ -202,21 +212,21 @@ test("count every crossed target threshold once and record the first win", () =>
   ]);
   // Replay after undo reaches the same two thresholds.
   assert.deepEqual(board.acceptShot({ ...SHOT, now: 10_000, remaining: 4 }), []);
-  const finish = { ...SHOT, now: 22_900, remaining: 0, finish: { shots: 9, targetsHit: 13 } };
-  assert.deepEqual(board.acceptShot(finish), [milestone("attempts_3", "remaining_1"), COMPLETE]);
+  const finish = { ...SHOT, now: 22_900, remaining: 0, finish: { shots: 9, targetsHit: 13, score: 24 } };
+  assert.deepEqual(board.acceptShot(finish), [milestone("attempts_3", "remaining_1"), { ...COMPLETE, scoreBucket: 4 }]);
   assert.deepEqual(board.recordReset("normal", 0, true), { type: "reset", mode: "normal", status: "won" });
   assert.deepEqual(board.recordReset("normal", 4, true), {
     type: "reset", mode: "normal", status: "in_progress", attempts: 3, remaining: 4,
   });
   assert.deepEqual(board.acceptShot(finish), []);
-  assert.deepEqual(createBoardAnalytics().acceptShot({ ...finish, finish: { shots: 1, targetsHit: 13 } }), [
+  assert.deepEqual(createBoardAnalytics().acceptShot({ ...finish, finish: { shots: 1, targetsHit: 13, score: 8191 } }), [
     THEMED_START, milestone("remaining_8", "remaining_4", "remaining_1"),
-    { ...COMPLETE, shots: 1, elapsedSeconds: 0 },
+    { ...COMPLETE, shots: 1, elapsedSeconds: 0, scoreBucket: 1638 },
   ]);
 });
 
 test("opt-out suppresses reset details, milestones, and completions through the end of the board", () => {
-  const finish = { ...SHOT, now: 500, remaining: 0, finish: { shots: 2, targetsHit: 13 } };
+  const finish = { ...SHOT, now: 500, remaining: 0, finish: { shots: 2, targetsHit: 13, score: 190 } };
   const board = createBoardAnalytics();
   assert.equal(board.recordReset("normal", 13, false), undefined);
   assert.deepEqual(board.acceptShot({ ...SHOT, enabled: false }), []);
@@ -256,7 +266,7 @@ test("sync usage preference when another game tab changes local storage", (conte
   assert.deepEqual(preferenceChanges, [false, true, true]);
 });
 
-test("blocked browser storage leaves reporting off and lets gameplay read and write scores", (context) => {
+test("blocked browser storage leaves reporting off and lets gameplay read and write scores", async (context) => {
   const window = {
     get localStorage() {
       throw new DOMException("Storage is disabled", "SecurityError");
@@ -267,8 +277,8 @@ test("blocked browser storage leaves reporting off and lets gameplay read and wr
 
   assert.equal(loadUsageStatsPreference(), false);
   assert.equal(subscribeToUsageStatsPreference(() => assert.fail("Unexpected preference change")), undefined);
-  assert.equal(localScoreStore.loadBestScore(), null);
-  assert.doesNotThrow(() => localScoreStore.saveBestScore({ score: 40, modeId: "normal" }));
+  assert.deepEqual(localScoreStore.loadBestScores(), {});
+  await localScoreStore.saveBestScore({ score: 40, modeId: "normal" });
 });
 
 test("production and local reporting are isolated", () => {
@@ -468,4 +478,111 @@ test("reject invalid input, enforce origin and disable writes when collection is
     ...env, ANALYTICS_DB: { ...env.ANALYTICS_DB, prepare() { throw Error("Quota"); } },
   })).status, 503);
   assert.deepEqual(rows(), []);
+});
+
+test("load both legacy record keys and preserve the highest score in each mode", async (context) => {
+  const entries = new Map([
+    ["plot-hero-best-score", JSON.stringify({ modeId: "normal", score: 85 })],
+    ["green-globs-best-score", JSON.stringify({ modeId: "expert", score: 30 })],
+  ]);
+  const storage = { getItem: (key: string) => entries.get(key), setItem: entries.set.bind(entries) };
+  const window = Object.assign(new EventTarget(), { localStorage: storage });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: window });
+  context.after(() => Reflect.deleteProperty(globalThis, "window"));
+
+  assert.deepEqual(localScoreStore.loadBestScores(), { normal: 85, expert: 30 });
+  await localScoreStore.saveBestScore({ modeId: "expert", score: 45 });
+  await localScoreStore.saveBestScore({ modeId: "expert", score: 39 });
+  assert.deepEqual(localScoreStore.loadBestScores(), { normal: 85, expert: 45 });
+
+  entries.set("plot-hero-best-score", "corrupt");
+  assert.deepEqual(localScoreStore.loadBestScores(), { expert: 45 });
+  const changes: unknown[] = [];
+  const unsubscribe = localScoreStore.subscribe((scores) => changes.push(scores));
+  await localScoreStore.saveBestScore({ modeId: "normal", score: 58 });
+  window.dispatchEvent(Object.assign(new Event("storage"), { storageArea: storage, key: "plot-hero-best-score:normal" }));
+  unsubscribe?.();
+  assert.deepEqual(changes, [{ expert: 45, normal: 58 }]);
+});
+
+test("public counter returns only worldwide starts with cacheable success responses", async (context) => {
+  const { env, db } = fixture((db) => {
+    db.exec(`INSERT INTO daily_game_counts (day, country, us_state, mode, starts, completions)
+      VALUES ('2026-12-01', 'US', 'CA', 'normal', 12, 4),
+             ('2026-12-02', 'GB', '', 'expert', 31, 3)`);
+  });
+  context.after(() => db.close());
+  const url = new URL("/stats", ENDPOINT);
+  const first = await worker.fetch(new Request(url), { ...env, COLLECTION_ENABLED: "false" });
+  assert.equal(first.headers.get("Cache-Control"), "public, max-age=300");
+  assert.equal(first.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.deepEqual(await first.json(), { gamesPlayed: 43 });
+
+  await worker.fetch(request(JSON.stringify(START), "US", "CA"), env);
+  assert.deepEqual(await (await worker.fetch(new Request(url), env)).json(), { gamesPlayed: 44 });
+  const failure = await worker.fetch(new Request(url), {
+    ...env, ANALYTICS_DB: { ...env.ANALYTICS_DB, prepare() { throw Error("Quota"); } },
+  });
+  assert.equal(failure.status, 503);
+  assert.equal(failure.headers.get("Cache-Control"), "no-store");
+  assert.equal((await worker.fetch(new Request(url, { method: "POST" }), env)).status, 405);
+  assert.equal((await worker.fetch(new Request(new URL("?mode=normal", url)), env)).status, 404);
+});
+
+test("keep the worldwide total in sync with updates and deletes of existing counts", async (context) => {
+  const { env, db } = fixture();
+  context.after(() => db.close());
+  const url = new URL("/stats", ENDPOINT);
+  for (const event of [START, START, COMPLETE, { ...START, mode: "expert" }]) {
+    assert.equal((await worker.fetch(request(JSON.stringify(event), "US", "CA"), env)).status, 204);
+  }
+  assert.deepEqual(await (await worker.fetch(new Request(url), env)).json(), { gamesPlayed: 3 });
+
+  db.exec("UPDATE daily_game_counts SET starts = 10 WHERE mode = 'normal'");
+  db.exec("DELETE FROM daily_game_counts WHERE mode = 'expert'");
+  assert.deepEqual(await (await worker.fetch(new Request(url), env)).json(), { gamesPlayed: 10 });
+});
+
+test("aggregate score buckets by mode across locations and keep legacy completions compatible", async (context) => {
+  const { env, db, rows } = fixture();
+  context.after(() => db.close());
+  const url = new URL("/score-histograms", ENDPOINT);
+  assert.deepEqual(await (await worker.fetch(new Request(url), env)).json(), { histograms: [] });
+
+  const newWin = { ...COMPLETE, scoreBucket: 4 };
+  const events = [
+    ...Array.from({ length: 12 }, () => newWin),
+    ...Array.from({ length: 8 }, () => ({ ...newWin, scoreBucket: 3 })),
+    { ...newWin, mode: "expert" }, COMPLETE,
+  ];
+  const responses = await Promise.all(events.map((event, index) =>
+    worker.fetch(request(JSON.stringify(event), index % 2 ? "US" : "GB", "CA"), env)));
+  assert.ok(responses.every(({ status }) => status === 204));
+  assert.equal(rows().reduce((sum, row) => sum + Number(row.completions), 0), 22);
+  assert.deepEqual(await (await worker.fetch(new Request(url), env)).json(), {
+    histograms: [
+      { mode: "normal", bucket: 3, count: 8 },
+      { mode: "normal", bucket: 4, count: 12 },
+    ],
+  });
+  assert.deepEqual(db.prepare("SELECT count FROM score_histograms WHERE mode = 'expert'").get()?.count, 1);
+
+  for (const scoreBucket of [null, -1, 1, 4.1, "4", 1639]) {
+    assert.equal((await worker.fetch(request(JSON.stringify({ ...newWin, scoreBucket })), env)).status, 400);
+  }
+  assert.equal((await worker.fetch(request(JSON.stringify({ ...newWin, score: 24 })), env)).status, 400);
+
+  db.exec(`CREATE TRIGGER reject_score_update BEFORE UPDATE ON score_histograms
+    BEGIN SELECT RAISE(ABORT, 'test failure'); END`);
+  assert.equal((await worker.fetch(request(JSON.stringify(newWin)), env)).status, 503);
+  assert.equal(rows().reduce((sum, row) => sum + Number(row.completions), 0), 22);
+});
+
+test("estimate percentile from lower buckets and half the matching bucket after twenty wins", () => {
+  const histogram = [{ bucket: 3, count: 8 }, { bucket: 4, count: 12 }];
+  assert.equal(estimateScorePercentile(24, histogram.slice(1)), undefined);
+  assert.equal(estimateScorePercentile(14, histogram), 0);
+  assert.equal(estimateScorePercentile(15, histogram), 20);
+  assert.equal(estimateScorePercentile(24, histogram), 70);
+  assert.equal(estimateScorePercentile(25, histogram), 100);
 });

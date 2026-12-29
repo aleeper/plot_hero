@@ -3,9 +3,11 @@ import {
   TARGET_MILESTONES, type AnalyticsEvent, type EquationFamilyCounts, type Milestone,
 } from "../../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../../src/game/config.ts";
+import { MIN_PERCENTILE_WINS, scoreBucket, scoreForHitCount } from "../../src/game/score.ts";
 import { themes } from "../../src/themes.ts";
 
 const MAX_BODY_BYTES = 256;
+const PUBLIC_CACHE_SECONDS = 300;
 const US_STATE_CODES = new Set(
   ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO " +
     "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split(" "),
@@ -21,6 +23,7 @@ interface WriteResult {
 
 interface BoundStatement {
   run(): Promise<WriteResult>;
+  all<Row>(): Promise<{ success: boolean; results: Row[] }>;
 }
 
 interface Env {
@@ -55,7 +58,8 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
   }
 
   const {
-    type, mode, shots, targetsHit, elapsedSeconds, theme, status, attempts, remaining, reached, counts, trig,
+    type, mode, shots, targetsHit, elapsedSeconds, scoreBucket: bucket,
+    theme, status, attempts, remaining, reached, counts, trig,
   } = value as Record<string, unknown>;
   if (typeof mode !== "string" || !Object.hasOwn(MODE_CONFIGS, mode)) {
     return undefined;
@@ -88,11 +92,18 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
     return { type, mode, counts, trig };
   }
 
-  if (type === "complete" && fieldCount === 5 &&
+  if (type === "complete" &&
       boundedInteger(shots, 1, MAX_SHOTS) &&
       targetsHit === MODE_CONFIGS[mode].generation.targetCount &&
       boundedInteger(elapsedSeconds, 0, MAX_ELAPSED_SECONDS)) {
-    return { type, mode, shots, targetsHit, elapsedSeconds };
+    if (fieldCount === 5) {
+      return { type, mode, shots, targetsHit, elapsedSeconds };
+    }
+    if (fieldCount === 6 && boundedInteger(
+      bucket, scoreBucket(targetsHit), scoreBucket(scoreForHitCount(targetsHit)),
+    )) {
+      return { type, mode, shots, targetsHit, elapsedSeconds, scoreBucket: bucket };
+    }
   }
 }
 
@@ -171,7 +182,47 @@ async function writeEvent(db: Env["ANALYTICS_DB"], dimensions: Record<string, st
     const theme = increment(db, "daily_theme_counts", { ...dimensions, theme: event.theme }, { starts: 1 });
     return (await db.batch([game, theme])).every((result) => result.success);
   }
+  if (event.type === "complete" && event.scoreBucket !== undefined) {
+    const histogram = db.prepare(`
+      INSERT INTO score_histograms (mode, bucket, count) VALUES (?, ?, 1)
+      ON CONFLICT (mode, bucket) DO UPDATE SET count = count + 1
+    `).bind(event.mode, event.scoreBucket);
+    return (await db.batch([game, histogram])).every((result) => result.success);
+  }
   return (await game.run()).success;
+}
+
+async function publicStats(method: string, db: Env["ANALYTICS_DB"], pathname: string) {
+  const headers = new Headers({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+  if (method !== "GET") {
+    headers.set("Allow", "GET");
+    return new Response(null, { status: 405, headers });
+  }
+
+  try {
+    let data;
+    if (pathname === "/stats") {
+      const { success, results } = await db.prepare(
+        "SELECT starts AS gamesPlayed FROM worldwide_game_total WHERE id = 1",
+      ).bind().all<{ gamesPlayed: number }>();
+      if (!success || !results.length) return new Response(null, { status: 503, headers });
+      data = results[0];
+    } else {
+      const { success, results } = await db.prepare(`
+        SELECT mode, bucket, count
+        FROM score_histograms
+        WHERE mode IN (SELECT mode FROM score_histograms GROUP BY mode HAVING SUM(count) >= ?)
+        ORDER BY mode, bucket
+      `).bind(MIN_PERCENTILE_WINS).all<{ mode: string; bucket: number; count: number }>();
+      if (!success) return new Response(null, { status: 503, headers });
+      data = { histograms: results };
+    }
+
+    headers.set("Cache-Control", `public, max-age=${PUBLIC_CACHE_SECONDS}`);
+    return Response.json(data, { headers });
+  } catch {
+    return new Response(null, { status: 503, headers });
+  }
 }
 
 async function readEvent(request: Request) {
@@ -212,6 +263,10 @@ export default {
     const { pathname, search } = new URL(request.url);
     const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
     const respond = (status: number) => new Response(null, { status, headers });
+
+    if (!search && (pathname === "/stats" || pathname === "/score-histograms")) {
+      return publicStats(request.method, env.ANALYTICS_DB, pathname);
+    }
 
     if (pathname !== "/events" || search) {
       return respond(404);

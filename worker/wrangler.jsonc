@@ -34,6 +34,9 @@
     "production": {
       "name": "plot-hero-analytics",
       "workers_dev": true,
+      "cache": {
+        "enabled": true
+      },
       "preview_urls": false,
       "logpush": false,
       "vars": {

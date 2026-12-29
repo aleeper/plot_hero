@@ -13,7 +13,7 @@ report, local verification, and rollout steps.
 | Mode change | When the player selects a different mode | None. Counts are attributed to the destination mode |
 | Start | First accepted shot on a board, including a miss | Theme in use for that shot |
 | Milestones | When an accepted shot first reaches one or more tracked milestones | Reached milestones |
-| Completion | First winning shot on a board | Final shots, targets hit, elapsed whole seconds |
+| Completion | First winning shot on a board | Final shots, targets hit, elapsed whole seconds, five-point score bucket |
 | Theme switch | When the player selects a different theme | Destination theme |
 | Equation families | After up to 20 accepted attempts, on a 30-second timer, when a board ends, or when leaving the page | Counts by family and the number of attempts that used trig |
 
@@ -64,6 +64,23 @@ event fields, numeric bounds, themes, and milestones before incrementing aggrega
 processes network information for delivery and location lookup. Equations, individual shots,
 IP addresses, player identifiers, and student information are excluded from analytics storage.
 Worker logs, traces, and Issues are disabled. Aggregates have no expiry.
+
+## Public statistics
+
+`GET /stats` returns only the all-time worldwide sum of reported board starts, including
+starts from older clients. Migration `0005` seeds that total from historical starts, and database
+triggers update it as the daily counts change. `GET /score-histograms` returns worldwide counts by mode and
+five-point score bucket, with no date or location breakdown. A bucket index is the winning
+score divided by five and rounded down. The Worker increments the completion and bucket counts
+in one D1 batch. Completions from clients without bucket reporting still count as completions.
+Successful responses advertise a five-minute cache lifetime to browsers and
+[Cloudflare Workers Cache](https://developers.cloudflare.com/workers/cache/) in production.
+
+On a win and in Personal Records, the browser estimates percentiles from the number of
+reported wins in lower buckets plus half the wins in the same bucket, divided by the reported
+wins in that mode. Modes need at least 20 reported wins with buckets before their histograms
+are published. Estimates describe reported wins and can move as new wins are counted.
+Public reads are available with sharing turned off and carry no score or personal record.
 
 ## How to read the counts
 

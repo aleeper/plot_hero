@@ -97,16 +97,6 @@ curl -i -X OPTIONS 'https://plot-hero-analytics.adamleeper-cloudflare.workers.de
 Expect HTTP 204 and `Access-Control-Allow-Origin: https://www.adamleeper.com`. Repeat with
 `Origin: http://127.0.0.1:4173` and expect HTTP 403.
 
-## Drop-off, theme, and equation-family rollout
-
-The drop-off, theme, and equation-family counters, report, and privacy notice have been verified
-locally. Production still uses the U.S. state schema and the earlier client. After rollout
-approval, apply migrations `0003_dropoff_and_themes.sql` and `0004_equation_families.sql` remotely,
-deploy the Worker, then publish the updated Pages game and privacy notice together. The additive
-migrations preserve historical totals and the Worker accepts old start and completion payloads
-during the transition. The new counters have no historical backfill. After the Pages release,
-verify the new counts in the private production report with controlled play.
-
 ## Enable reporting and query counts
 
 After local verification and the read-only production checks, set the public
@@ -115,6 +105,14 @@ After local verification and the read-only production checks, set the public
 the game. Production builds report only on the game's published HTTPS origin,
 `https://www.adamleeper.com`. Local development uses
 a separate loopback setting and local D1 database. The Worker deploy is separate from Pages.
+
+For the public statistics rollout, apply migration `0005_public_stats.sql` before deploying
+the updated Worker. Then publish the updated game and privacy notice together. Check `GET /stats`
+for the worldwide start total and `GET /score-histograms` for the public bucket counts.
+The histogram starts empty and a mode appears after 20 reported wins with score buckets.
+The counter includes historical starts. Make two GET requests to each production endpoint and
+check for `Cache-Control: public, max-age=300` and a `CF-Cache-Status: HIT` on the repeat request.
+Use the same paths on the local emulator to verify the response bodies and cache headers.
 
 ## View a local report
 
@@ -155,7 +153,8 @@ The Worker has invocation logs, traces, Issues and Logpush disabled and emits no
 Check those settings on the deployed Worker and leave account log exports for this Worker off.
 Cloudflare still processes network information to serve requests and derive country. D1 holds
 aggregate rows only, with no expiry. Its built-in time-travel recovery can retain past aggregate
-states for seven days on Free. The app has no public read endpoint. See
+states for seven days on Free. The public read endpoints expose only the worldwide start total
+and worldwide score bucket counts by mode. See
 [Workers observability settings](https://developers.cloudflare.com/workers/wrangler/configuration/#observability)
 and [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/).
 

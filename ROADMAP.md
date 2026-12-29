@@ -34,13 +34,14 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 ### Later in Phase 1
 
 - [ ] Build a private, access-controlled dashboard if the local report becomes cumbersome. Consider hourly aggregates for time-of-day trends.
-- [ ] Add a cached public worldwide games-played counter showing only the overall total.
+- [x] Add a cached public worldwide games-played counter showing only the overall total.
 - [ ] Add a For Teachers page with an optional external donation link for adults.
 
 ## Phase 2 — Increase classroom value
 
-- [ ] Expand personal records by mode through [ScoreStore](src/game/storage.ts). Keep records local and consider export/import for device or domain changes.
-- [ ] Add approximate global score percentiles using aggregate score histograms by mode. Avoid named online leaderboards and individual score histories.
+- [x] Expand personal records by mode through [ScoreStore](src/game/storage.ts) and preserve existing local best scores.
+- [x] Add approximate global score percentiles using aggregate score histograms by mode.
+- [ ] Consider local record export/import for device or domain changes.
 - [ ] Support reproducible boards using [seeded randomness](src/game/random.ts), daily challenges, and shareable URLs encoding the mode and seed. Verify identical boards across devices.
 - [ ] Publish a free introductory classroom worksheet.
 

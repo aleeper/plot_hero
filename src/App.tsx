@@ -20,10 +20,11 @@ import {
   createGameState,
   remainingTargetCount,
   restartGame,
-  scoreForHitCount,
   undoLastShot,
 } from "./game/engine";
-import { localScoreStore, type BestScoreRecord } from "./game/storage";
+import { loadScoreHistograms, loadWorldwideGames, type ScoreHistograms } from "./game/public-stats";
+import { estimateScorePercentile, scoreForHitCount } from "./game/score";
+import { localScoreStore } from "./game/storage";
 import type { Blob, DestroyedMarker, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
 
 interface ActiveAnimation {
@@ -32,7 +33,7 @@ interface ActiveAnimation {
   segments: PlotSegment[];
   stopDistance: number;
   sourceScore: number;
-  sourceBestScore: BestScoreRecord | null;
+  sourceBestScore: number | undefined;
   sourceBlobs: Blob[];
   sourceStoredGraphs: StoredGraph[];
   sourceMarkers: DestroyedMarker[];
@@ -69,7 +70,10 @@ export default function App() {
   const [error, setError] = useState("");
   const [activeAnimation, setActiveAnimation] = useState<ActiveAnimation | null>(null);
   const [progressDistance, setProgressDistance] = useState<number | null>(null);
-  const [bestScore, setBestScore] = useState(() => localScoreStore.loadBestScore());
+  const [bestScores, setBestScores] = useState(localScoreStore.loadBestScores);
+  const [showRecords, setShowRecords] = useState(false);
+  const [worldwideGames, setWorldwideGames] = useState<number>();
+  const [histograms, setHistograms] = useState<ScoreHistograms>();
   const [theme, setTheme] = useState(loadTheme);
   const [showSettings, setShowSettings] = useState(false);
   const [showEquationHelp, setShowEquationHelp] = useState(false);
@@ -96,6 +100,22 @@ export default function App() {
   }, []);
 
   useEffect(() => subscribeToUsageStatsPreference(applyUsageStatsPreference), []);
+  useEffect(() => localScoreStore.subscribe((storedScores) => {
+    setBestScores((current) => {
+      const merged = { ...current };
+      for (const [id, score] of Object.entries(storedScores)) {
+        if (score !== undefined) merged[id] = Math.max(current[id] ?? 0, score);
+      }
+      return merged;
+    });
+  }), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadWorldwideGames(ANALYTICS_ENDPOINT, controller.signal).then((count) => {
+      if (!controller.signal.aborted) setWorldwideGames(count);
+    });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     if (!reportingEnabled) return;
     const timer = window.setInterval(flushEquationFamilies, EQUATION_FAMILY_FLUSH_MS);
@@ -117,6 +137,22 @@ export default function App() {
   const latestEquation = game.turns[game.turns.length - 1]?.equation ?? EQUATION_EXAMPLES[0];
   const remainingTargets = remainingTargetCount(game);
   const gameWon = remainingTargets === 0;
+  const showWin = gameWon && !activeAnimation;
+  useEffect(() => {
+    if (!showRecords && !showWin) return;
+    const controller = new AbortController();
+    void loadScoreHistograms(ANALYTICS_ENDPOINT, controller.signal).then((data) => {
+      if (data && !controller.signal.aborted) setHistograms(data);
+    });
+    return () => controller.abort();
+  }, [showRecords, showWin]);
+
+  function percentileFor(score: number, modeId: string) {
+    const histogram = histograms?.[modeId];
+    return histogram ? estimateScorePercentile(score, histogram) : undefined;
+  }
+
+  const winPercentile = showWin ? percentileFor(game.score, game.modeId) : undefined;
   const boardAspectRatio =
     (game.bounds.xMax - game.bounds.xMin) / (game.bounds.yMax - game.bounds.yMin);
   const boardWidthStyle = `min(100%, calc((100vh - 15rem) * ${boardAspectRatio}))`;
@@ -231,7 +267,7 @@ export default function App() {
   );
   const liveShotScore = scoreForHitCount(explodedIds.size);
   const displayScore = activeAnimation ? activeAnimation.sourceScore + liveShotScore : game.score;
-  const displayBestScore = activeAnimation ? activeAnimation.sourceBestScore : bestScore;
+  const displayBestScore = activeAnimation ? activeAnimation.sourceBestScore : bestScores[game.modeId];
   const displayBlobs = activeAnimation
     ? activeAnimation.sourceBlobs.filter((blob) => !explodedIds.has(blob.id))
     : game.blobs;
@@ -329,7 +365,7 @@ export default function App() {
         segments: plotted.segments,
         stopDistance: plotted.stopDistance || plotted.totalLength,
         sourceScore: game.score,
-        sourceBestScore: bestScore,
+        sourceBestScore: bestScores[game.modeId],
         sourceBlobs: game.blobs,
         sourceStoredGraphs: game.storedGraphs,
         sourceMarkers: game.destroyedMarkers,
@@ -339,15 +375,13 @@ export default function App() {
           : `${outcome.targetHits} hits for ${outcome.shotScore} points.`,
       });
       const finish = outcome.targetHits === remainingTargets
-        ? { shots: nextState.shotCount, targetsHit: mode.generation.targetCount }
+        ? { shots: nextState.shotCount, targetsHit: mode.generation.targetCount, score: nextState.score }
         : undefined;
       if (finish) {
-        const storedBestScore = localScoreStore.loadBestScore();
-        if (nextState.score > Math.max(storedBestScore?.score ?? 0, bestScore?.score ?? 0)) {
-          const record = { score: nextState.score, modeId: nextState.modeId };
-          localScoreStore.saveBestScore(record);
-          setBestScore(record);
-        }
+        const { modeId, score } = nextState;
+        const best = Math.max(score, localScoreStore.loadBestScores()[modeId] ?? 0);
+        setBestScores((current) => ({ ...current, [modeId]: Math.max(current[modeId] ?? 0, best) }));
+        void localScoreStore.saveBestScore({ modeId, score });
       }
       for (const analyticsEvent of boardAnalytics.current.acceptShot({
         mode: game.modeId,
@@ -467,6 +501,11 @@ export default function App() {
               >
                 Plot <span>Hero</span>
               </h1>
+              {worldwideGames !== undefined ? (
+                <small className="worldwide-games" title="Approximate total from reported board starts">
+                  {worldwideGames.toLocaleString()} games played worldwide
+                </small>
+              ) : null}
             </div>
             <div
               style={{
@@ -488,14 +527,12 @@ export default function App() {
                 </strong>
                 <span style={{ color: "var(--muted)" }}>Shots</span>
               </div>
-              <div style={{ display: "grid", gap: "0.15rem", textAlign: "right", minWidth: 125 }}>
+              <button className="records-button" type="button" aria-haspopup="dialog" onClick={() => setShowRecords(true)}>
                 <strong style={{ fontSize: "1rem", color: "var(--accent-strong)" }}>
-                  {displayBestScore ? displayBestScore.score : "None"}
+                  {displayBestScore ?? "—"}
                 </strong>
-                <span style={{ color: "var(--muted)" }}>
-                  Best {displayBestScore ? `(${displayBestScore.modeId})` : ""}
-                </span>
-              </div>
+                <span style={{ color: "var(--muted)" }}>{mode.label} best · Records</span>
+              </button>
             </div>
           </div>
         </header>
@@ -572,11 +609,14 @@ export default function App() {
                   </div>
                 ) : null}
               </div>
-              {gameWon && !activeAnimation ? (
+              {showWin ? (
                 <div className="win-overlay">
                   <div className="win-overlay__panel">
                     <strong>You Win!</strong>
                     <span>Final Score: {game.score}</span>
+                    {winPercentile !== undefined ? (
+                      <small>Estimated global percentile · {winPercentile}% in {mode.label}</small>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
@@ -811,6 +851,32 @@ export default function App() {
               </button>
             ))}
           </div>
+        </Modal>
+      ) : null}
+      {showRecords ? (
+        <Modal title="Personal Records" onClose={() => setShowRecords(false)}>
+          <dl className="personal-records">
+            {Object.values(MODE_CONFIGS).map(({ id, label }) => {
+              const score = id === game.modeId ? displayBestScore : bestScores[id];
+              const percentile = score === undefined ? undefined : percentileFor(score, id);
+              return (
+                <div key={id}>
+                  <dt>{label}</dt>
+                  <dd>
+                    <strong>{score ?? "No wins yet"}</strong>
+                    {percentile !== undefined ? (
+                      <small>Estimated global percentile · {percentile}%</small>
+                    ) : null}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          {ANALYTICS_ENDPOINT ? (
+            <small className="records-note">
+              Global estimates compare reported winning scores in the same mode. They appear once enough wins have been reported.
+            </small>
+          ) : null}
         </Modal>
       ) : null}
       {showSettings ? (

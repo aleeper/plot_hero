@@ -2,6 +2,7 @@ import { DEFAULT_MODE_ID, GAME_CONFIG, MODE_CONFIGS } from "./config";
 import { generateBoard, nextSeed } from "./board";
 import { parseEquation } from "./math";
 import { plotShot } from "./plot";
+import { scoreForHitCount } from "./score";
 import type {
   Blob,
   GameSnapshot,
@@ -41,10 +42,6 @@ function cloneSnapshot(snapshot: GameSnapshot): GameSnapshot {
 
 function snapshotFromState(state: GameState): GameSnapshot {
   return cloneSnapshot(state);
-}
-
-export function scoreForHitCount(hitCount: number) {
-  return hitCount <= 0 ? 0 : 2 ** hitCount - 1;
 }
 
 function nearestPointOnSegment(point: Point, segment: PlotSegment) {

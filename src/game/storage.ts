@@ -1,40 +1,92 @@
+import { MODE_CONFIGS } from "./config.ts";
+
 const BEST_SCORE_KEY = "plot-hero-best-score";
 const LEGACY_BEST_SCORE_KEY = "green-globs-best-score";
+const MODE_SCORE_PREFIX = `${BEST_SCORE_KEY}:`;
 
 export interface BestScoreRecord {
   score: number;
   modeId: string;
 }
 
+export type BestScores = Partial<Record<string, number>>;
+
 export interface ScoreStore {
-  loadBestScore: () => BestScoreRecord | null;
-  saveBestScore: (record: BestScoreRecord) => void;
+  loadBestScores: () => BestScores;
+  saveBestScore: (record: BestScoreRecord) => Promise<void>;
+  subscribe: (onChange: (scores: BestScores) => void) => (() => void) | undefined;
+}
+
+function readRecord(key: string): BestScoreRecord | undefined {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const record: BestScoreRecord | null = raw ? JSON.parse(raw) : null;
+    if (record && typeof record.modeId === "string" &&
+        Object.prototype.hasOwnProperty.call(MODE_CONFIGS, record.modeId) &&
+        Number.isSafeInteger(record.score) && record.score > 0) {
+      return record;
+    }
+  } catch {
+    // Other records and the current session can still be used.
+  }
+}
+
+function loadBestScores(): BestScores {
+  const scores: BestScores = {};
+  if (typeof window === "undefined") return scores;
+
+  for (const key of [LEGACY_BEST_SCORE_KEY, BEST_SCORE_KEY]) {
+    const record = readRecord(key);
+    if (record) scores[record.modeId] = Math.max(scores[record.modeId] ?? 0, record.score);
+  }
+  for (const modeId of Object.keys(MODE_CONFIGS)) {
+    const record = readRecord(MODE_SCORE_PREFIX + modeId);
+    if (record?.modeId === modeId) scores[modeId] = Math.max(scores[modeId] ?? 0, record.score);
+  }
+  return scores;
 }
 
 export const localScoreStore: ScoreStore = {
-  loadBestScore() {
-    if (typeof window === "undefined") {
-      return null;
-    }
+  loadBestScores,
+  async saveBestScore(record) {
+    if (typeof window === "undefined") return;
+    const key = MODE_SCORE_PREFIX + record.modeId;
+    const save = () => {
+      try {
+        if (record.score > (loadBestScores()[record.modeId] ?? 0)) {
+          window.localStorage.setItem(key, JSON.stringify(record));
+        }
+      } catch {
+        // The current session can still display the score.
+      }
+    };
 
+    // Serialize the read and write across tabs where Web Locks are available.
     try {
-      const raw =
-        window.localStorage.getItem(BEST_SCORE_KEY) ??
-        window.localStorage.getItem(LEGACY_BEST_SCORE_KEY);
-      return raw ? JSON.parse(raw) as BestScoreRecord : null;
+      if (window.navigator?.locks) {
+        await window.navigator.locks.request(key, save);
+        return;
+      }
     } catch {
-      return null;
+      // Use the local storage fallback when the lock is unavailable.
     }
+    save();
   },
-  saveBestScore(record) {
-    if (typeof window === "undefined") {
+  subscribe(onChange) {
+    let storage: Storage;
+    try {
+      storage = window.localStorage;
+    } catch {
       return;
     }
-
-    try {
-      window.localStorage.setItem(BEST_SCORE_KEY, JSON.stringify(record));
-    } catch {
-      // The current session can still display the score.
+    function handleStorage(event: StorageEvent) {
+      if (event.storageArea === storage &&
+          (event.key === null || event.key === BEST_SCORE_KEY ||
+            event.key === LEGACY_BEST_SCORE_KEY || event.key.startsWith(MODE_SCORE_PREFIX))) {
+        onChange(loadBestScores());
+      }
     }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   },
 };

@@ -2,6 +2,7 @@ import {
   ATTEMPT_MILESTONES, EQUATION_FAMILY_BATCH_SIZE, MAX_ELAPSED_SECONDS, MAX_SHOTS, TARGET_MILESTONES,
   type AnalyticsEvent, type EquationClassification, type Milestone,
 } from "./analytics-contract.ts";
+import { scoreBucket } from "./score.ts";
 
 const PREFERENCE_KEY = "plot-hero-usage-stats";
 const PRODUCTION_ORIGIN = "https://www.adamleeper.com";
@@ -110,7 +111,7 @@ interface AcceptedShot {
   now: number;
   enabled: boolean;
   remaining: number;
-  finish?: { shots: number; targetsHit: number };
+  finish?: { shots: number; targetsHit: number; score: number };
   classify?: () => EquationClassification;
 }
 
@@ -179,7 +180,9 @@ export function createBoardAnalytics() {
           events.push({
             type: "complete",
             mode,
-            ...finish,
+            shots: finish.shots,
+            targetsHit: finish.targetsHit,
+            scoreBucket: scoreBucket(finish.score),
             elapsedSeconds: Math.min(MAX_ELAPSED_SECONDS, Math.floor((now - startedAt) / 1000)),
           });
         }
