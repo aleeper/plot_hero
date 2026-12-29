@@ -27,9 +27,9 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Implement and verify locally. Count one page visit per load, including refreshes. Count each **New board** click and record whether the previous board was untouched, in progress, or won. For in-progress resets, summarize accepted attempts and targets remaining.
 - [x] Implement and verify locally. Count each board once at 3, 6, and 10 accepted attempts, and once at each remaining-target threshold of 8 or fewer, 4 or fewer, and 1 or fewer. Count attempts later undone. Show milestone reach by mode in the private local report alongside updated-client starts.
 - [x] Count theme usage locally by starting theme and theme switches. Report mode changes separately from **New board** clicks.
-- [ ] Roll out drop-off and theme reporting. Apply D1 migration `0003`, deploy the Worker, and publish Pages with the updated privacy notice. Verify the production counters with controlled play.
+- [x] Roll out drop-off and theme reporting. Applied D1 migration `0003`, deployed the Worker, and published Pages with the updated privacy notice. Verified visits, all reset outcomes, all six milestones, mode changes, and theme switches and starts with controlled production play. Confirmed that existing U.S. state totals were preserved.
 - [x] Classify accepted shots locally by equation family. Report constants, lines, quadratics, higher-degree polynomials, implicit curves, and other in the private report by mode. Count trig as an overlapping tag and include attempts on unfinished boards. Keep equations in the browser.
-- [ ] Roll out equation-family reporting. Apply migration `0004` after `0003`, then deploy the updated Worker and publish Pages with the updated privacy notice. Verify the production family counters with controlled play.
+- [x] Roll out equation-family reporting. Applied migration `0004` after `0003`, then deployed the Worker and published Pages. Verified all six equation families in the private production report, including attempts on unfinished boards and two overlapping trig tags across four Expert attempts.
 
 ### Later in Phase 1
 
