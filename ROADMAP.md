@@ -55,6 +55,12 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Let players read either walkthrough alongside the game, with an independent scroll area and a drawer on smaller screens.
 - [ ] Publish a free introductory classroom worksheet.
 
+### Deferred — Authored boards
+
+- Keep existing mode-and-seed links and codes for generated boards. Give each authored layout a stable ID. For example, `?board=lines-v1` could load `boards/lines-v1.json` from GitHub Pages when opened.
+- Store target coordinates and blocker geometry explicitly in the JSON. Keep layout separate from play rules so a hand-placed board can reuse Normal or Expert rules, and later support walls or other blocker shapes. Lessons and curated Daily Challenges are possible first uses.
+- Publish layout changes under a new ID such as `lines-v2` and keep earlier revisions available so classroom links still match their instructions and screenshots. Revisit storage if teachers need to publish their own boards and share short links without a site deployment.
+
 ## Phase 3 — Test monetization
 
 - [ ] Test a one-time teacher activity pack around $12 with worksheets, lesson plans, and answer keys sold through an external storefront.
