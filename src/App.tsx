@@ -267,13 +267,9 @@ export default function App() {
 
     let frame = 0;
     let timeoutId = 0;
-    let startedAt = 0;
+    const startedAt = performance.now();
 
     const tick = (timestamp: number) => {
-      if (startedAt === 0) {
-        startedAt = timestamp;
-      }
-
       const elapsed = timestamp - startedAt;
       const ratio = Math.max(0, Math.min(1, elapsed / activeAnimation.durationMs));
       setProgressDistance(activeAnimation.stopDistance * ratio);
@@ -281,7 +277,6 @@ export default function App() {
       if (ratio < 1) {
         frame = window.requestAnimationFrame(tick);
       } else {
-        setProgressDistance(activeAnimation.stopDistance);
         timeoutId = window.setTimeout(() => {
           setActiveAnimation(null);
           setProgressDistance(null);
@@ -476,11 +471,16 @@ export default function App() {
       setEquationInput("");
       resetEquationHistoryNavigation();
       setShowHowToPlay(false);
+      const { plotUnitsPerSecond, maxPlotDurationMs, postShotPauseMs } = mode.presentation;
+      const durationMs = Math.max(
+        1,
+        Math.min(maxPlotDurationMs, (plotted.stopDistance * 1000) / plotUnitsPerSecond),
+      );
       setActiveAnimation({
-        durationMs: mode.presentation.plotDurationMs,
-        settleMs: mode.presentation.postShotPauseMs,
+        durationMs,
+        settleMs: postShotPauseMs,
         segments: plotted.segments,
-        stopDistance: plotted.stopDistance || plotted.totalLength,
+        stopDistance: plotted.stopDistance,
         sourceScore: game.score,
         sourceBestScore: bestScores[game.modeId],
         sourceBlobs: game.blobs,

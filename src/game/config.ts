@@ -16,7 +16,8 @@ const sharedSampling = {
 } as const;
 
 const sharedPresentation = {
-  plotDurationMs: 2400,
+  plotUnitsPerSecond: 10.5,
+  maxPlotDurationMs: 2600,
   postShotPauseMs: 420,
   explosionFlashMs: 320,
 } as const;
@@ -68,10 +69,7 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
       edgePadding: 0.8,
     },
     sampling: sharedSampling,
-    presentation: {
-      ...sharedPresentation,
-      plotDurationMs: 2600,
-    },
+    presentation: sharedPresentation,
   },
 };
 
