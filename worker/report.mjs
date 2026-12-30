@@ -43,6 +43,7 @@ const columns = new Set(readRows("PRAGMA table_info(daily_game_counts)").map(({ 
 const hasState = columns.has("us_state");
 const hasDropoff = columns.has("visits");
 const hasFamilies = columns.has("family_constant");
+const hasDailyChallenges = readRows("PRAGMA table_info(daily_challenge_counts)").length > 0;
 const familyLabels = {
   constant: "Constant", line: "Line", quadratic: "Quadratic",
   higher_polynomial: "Higher polynomial", implicit: "Implicit", other: "Other",
@@ -99,6 +100,13 @@ const families = hasFamilies ? readRows(`
   ORDER BY mode;
 `) : [];
 
+const dailyChallenges = hasDailyChallenges ? readRows(`
+  SELECT puzzle, starts, wins, out_of_shots, result_copies
+  FROM daily_challenge_counts
+  WHERE puzzle BETWEEN '${firstDay}' AND '${lastDay}'
+  ORDER BY puzzle DESC;
+`) : [];
+
 const rows = readRows(query);
 const daily = new Map(rows.filter((row) => row.dimension === "day")
   .map((row) => [row.label, row]));
@@ -119,6 +127,7 @@ const groups = (dimension) => rows.filter((row) => row.dimension === dimension)
 
 const number = new Intl.NumberFormat("en");
 const decimal = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+const percentage = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
 function escapeHtml(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -165,6 +174,23 @@ function countTable(title, labelHeader, rows, labelFor, fields) {
 
 const modeLabel = (mode) => MODE_CONFIGS[mode]?.label ?? mode;
 const count = (key) => (row) => number.format(row[key]);
+const finished = (row) => row.wins + row.out_of_shots;
+const rate = (numerator, denominator) => denominator && numerator <= denominator
+  ? percentage.format(numerator / denominator)
+  : "—";
+const dailyChallengeReport = dailyChallenges.length
+  ? countTable("Daily Challenge", "Puzzle date (UTC)", dailyChallenges, (row) => row.puzzle, [
+    ["Starts", count("starts")],
+    ["Wins", count("wins")],
+    ["Out of shots", count("out_of_shots")],
+    ["No finish recorded (est.)", (row) => row.starts >= finished(row)
+      ? number.format(row.starts - finished(row))
+      : "—"],
+    ["Finish rate (est.)", (row) => rate(finished(row), row.starts)],
+    ["Results copied", count("result_copies")],
+    ["Copy rate (est.)", (row) => rate(row.result_copies, finished(row))],
+  ])
+  : hasDailyChallenges ? "<section>No daily challenge activity was recorded in this period.</section>" : "";
 const resetAverage = (key) => (row) => row.resets_in_progress
   ? decimal.format(row[key] / row.resets_in_progress)
   : "—";
@@ -259,6 +285,7 @@ const report = `<!doctype html>
     ${stat("Average shots per win", perWin(totals.shots))}
     ${stat("Average minutes per win", perWin(totals.seconds / 60))}
   </dl>
+  ${dailyChallengeReport}
   ${totals.starts || totals.completions ? `
     ${chart("Daily activity", "UTC day", trend)}
     <div class="breakdowns">
@@ -270,6 +297,7 @@ const report = `<!doctype html>
   ${dropoffReport}
   ${familyReport}
   <footer>Counts are approximate. Starts, completions, and milestones are recorded independently.
+    Daily runs with no recorded finish may still be in progress. Copy counts measure copies made in the game.
     Drop-off and theme counts cover the updated client only.</footer>
 </main>
 </html>

@@ -43,7 +43,8 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Add approximate global score percentiles using aggregate score histograms by mode.
 - [ ] Consider local record export/import for device or domain changes.
 - [x] Add shareable URLs that recreate the starting board from its mode and [seed](src/game/random.ts).
-- [ ] Schedule daily challenges and add per-puzzle score percentiles.
+- [x] Schedule daily challenges and add spoiler-free result sharing and per-puzzle score percentiles.
+- [ ] Explore a simpler entry screen with two clear choices, Daily Challenge and Practice or Classroom Play. Use Poople as a reference for how quickly players can get from opening the game to playing and sharing.
 - [ ] Publish a free introductory classroom worksheet.
 
 ## Phase 3 — Test monetization

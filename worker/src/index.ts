@@ -3,6 +3,7 @@ import {
   TARGET_MILESTONES, type AnalyticsEvent, type EquationFamilyCounts, type Milestone,
 } from "../../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../../src/game/config.ts";
+import { DAILY_MODE_ID, isDailyDay } from "../../src/game/daily-challenge.ts";
 import { MIN_PERCENTILE_WINS, scoreBucket, scoreForHitCount } from "../../src/game/score.ts";
 import { themes } from "../../src/themes.ts";
 
@@ -59,13 +60,23 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
 
   const {
     type, mode, shots, targetsHit, elapsedSeconds, scoreBucket: bucket,
-    theme, status, attempts, remaining, reached, counts, trig,
+    theme, status, attempts, remaining, reached, counts, trig, day,
   } = value as Record<string, unknown>;
   if (typeof mode !== "string" || !Object.hasOwn(MODE_CONFIGS, mode)) {
     return undefined;
   }
 
   const fieldCount = Object.keys(value).length;
+  if (mode === DAILY_MODE_ID && fieldCount === 3 && isDailyDay(day) &&
+      (type === "daily_start" || type === "daily_out_of_shots" || type === "daily_result_copy")) {
+    return { type, mode, day };
+  }
+  if (type === "daily_win" && mode === DAILY_MODE_ID && fieldCount === 4 && isDailyDay(day)) {
+    const targetCount = MODE_CONFIGS[mode].generation.targetCount;
+    if (boundedInteger(bucket, scoreBucket(targetCount), scoreBucket(scoreForHitCount(targetCount)))) {
+      return { type, mode, day, scoreBucket: bucket };
+    }
+  }
   if ((type === "start" || type === "visit" || type === "mode_change") && fieldCount === 2) {
     return { type, mode };
   }
@@ -128,7 +139,7 @@ function validFamilyCounts(counts: unknown, trig: unknown): counts is EquationFa
   return total > 0 && total <= EQUATION_FAMILY_BATCH_SIZE && boundedInteger(trig, 0, total);
 }
 
-function gameIncrements(event: Exclude<AnalyticsEvent, { type: "theme_switch" }>): Record<string, number> {
+function gameIncrements(event: Exclude<AnalyticsEvent, { type: "theme_switch" } | { day: string }>): Record<string, number> {
   switch (event.type) {
     case "visit": return { visits: 1 };
     case "mode_change": return { mode_changes: 1 };
@@ -156,7 +167,7 @@ function gameIncrements(event: Exclude<AnalyticsEvent, { type: "theme_switch" }>
 
 function increment(
   db: Env["ANALYTICS_DB"],
-  table: "daily_game_counts" | "daily_theme_counts",
+  table: "daily_game_counts" | "daily_theme_counts" | "daily_challenge_counts",
   dimensions: Record<string, string>,
   counts: Record<string, number>,
 ) {
@@ -173,6 +184,21 @@ function increment(
 }
 
 async function writeEvent(db: Env["ANALYTICS_DB"], dimensions: Record<string, string>, event: AnalyticsEvent) {
+  if ("day" in event) {
+    const column = {
+      daily_start: "starts",
+      daily_win: "wins",
+      daily_out_of_shots: "out_of_shots",
+      daily_result_copy: "result_copies",
+    }[event.type];
+    const activity = increment(db, "daily_challenge_counts", { puzzle: event.day }, { [column]: 1 });
+    if (event.type !== "daily_win") return (await activity.run()).success;
+    const histogram = db.prepare(`
+      INSERT INTO daily_score_histograms (puzzle, bucket, count) VALUES (?, ?, 1)
+      ON CONFLICT (puzzle, bucket) DO UPDATE SET count = count + 1
+    `).bind(event.day, event.scoreBucket);
+    return (await db.batch([activity, histogram])).every((result) => result.success);
+  }
   if (event.type === "theme_switch") {
     return (await increment(db, "daily_theme_counts", { ...dimensions, theme: event.theme }, { switches: 1 }).run()).success;
   }
@@ -192,7 +218,7 @@ async function writeEvent(db: Env["ANALYTICS_DB"], dimensions: Record<string, st
   return (await game.run()).success;
 }
 
-async function publicStats(method: string, db: Env["ANALYTICS_DB"], pathname: string) {
+async function publicStats(method: string, db: Env["ANALYTICS_DB"], pathname: string, puzzle?: string) {
   const headers = new Headers({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
   if (method !== "GET") {
     headers.set("Allow", "GET");
@@ -201,7 +227,16 @@ async function publicStats(method: string, db: Env["ANALYTICS_DB"], pathname: st
 
   try {
     let data;
-    if (pathname === "/stats") {
+    if (puzzle) {
+      const { success, results } = await db.prepare(`
+        SELECT bucket, count
+        FROM daily_score_histograms
+        WHERE puzzle = ? AND (SELECT SUM(count) FROM daily_score_histograms WHERE puzzle = ?) >= ?
+        ORDER BY bucket
+      `).bind(puzzle, puzzle, MIN_PERCENTILE_WINS).all<{ bucket: number; count: number }>();
+      if (!success) return new Response(null, { status: 503, headers });
+      data = { histogram: results };
+    } else if (pathname === "/stats") {
       const { success, results } = await db.prepare(
         "SELECT starts AS gamesPlayed FROM worldwide_game_total WHERE id = 1",
       ).bind().all<{ gamesPlayed: number }>();
@@ -264,8 +299,9 @@ export default {
     const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
     const respond = (status: number) => new Response(null, { status, headers });
 
-    if (!search && (pathname === "/stats" || pathname === "/score-histograms")) {
-      return publicStats(request.method, env.ANALYTICS_DB, pathname);
+    const puzzle = pathname.match(/^\/daily-score-histogram\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    if (!search && (pathname === "/stats" || pathname === "/score-histograms" || isDailyDay(puzzle))) {
+      return publicStats(request.method, env.ANALYTICS_DB, pathname, puzzle);
     }
 
     if (pathname !== "/events" || search) {

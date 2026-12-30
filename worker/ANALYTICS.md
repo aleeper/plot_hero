@@ -109,3 +109,40 @@ Public reads are available with sharing turned off and carry no score or persona
 - The counts leave unique players, repeat play, and classroom usage unmeasured. Browsers can opt
   out or lose requests, and the public endpoint can accept fabricated events. Treat totals as
   directional estimates. The client drops failed requests without retrying.
+
+## Daily challenges
+
+Daily boards use Normal rules and a deterministic seed derived from the puzzle's UTC date.
+Players get ten accepted shots for a run, including misses. The browser stores the submitted
+equations by date and replays them locally to restore the run. A result copied by the player
+contains the puzzle link, cleared globs, shots, score, and a hit band for each shot
+(zero, one, two, or three or more). It includes no equations or coordinates.
+
+With usage statistics enabled, the game reports a `daily_start` on the first accepted shot,
+`daily_win` on a win, or `daily_out_of_shots` when the final available shot leaves targets.
+A last-shot win counts only as a win. Restoring a run after refresh does not count as a
+start or finish. Each event carries the puzzle date and mode. A win also carries the
+winning score bucket.
+
+A `daily_result_copy` records the first successful clipboard write or manual copy from the
+result field per browser and puzzle. The marker is stored locally and shared across tabs.
+Opening the manual-copy dialog does not itself count. Copy counts measure actions within the
+game, regardless of what players do with the copied result afterward.
+
+The Worker increments `daily_challenge_counts` by puzzle date, without a geographic
+dimension. A win increments that table and `daily_score_histograms` in one batch.
+Daily shots and wins do not enter the free-play funnel, mode histograms, or personal bests.
+The usual page-visit and theme reporting still apply.
+
+The private report estimates runs with no recorded finish as starts minus wins and
+shot-limit finishes. This includes runs still in progress. The finish rate divides wins
+plus shot-limit finishes by starts, and the copy rate divides result copies by
+finishes. Events are independent and best effort, so delivery failures and preference
+changes can affect the estimates. The report suppresses a rate when its denominator is
+zero or its numerator exceeds its denominator. Migration `0007` starts tracking the
+new counters from its rollout and leaves earlier winning score buckets available for comparisons.
+
+`GET /daily-score-histogram/YYYY-MM-DD` returns the buckets for a single puzzle after 20
+reported wins for that date. It follows the same cache timing, five-point buckets, and
+percentile calculation as the mode-wide histograms. Results are approximate. Clearing browser
+storage, switching browsers, and submitting unverified scores can affect the distribution.

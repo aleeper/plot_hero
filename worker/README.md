@@ -114,6 +114,12 @@ The counter includes historical starts. Make two GET requests to each production
 check for `Cache-Control: public, max-age=300` and a `CF-Cache-Status: HIT` on the repeat request.
 Use the same paths on the local emulator to verify the response bodies and cache headers.
 
+For daily challenges, apply `0006_daily_score_histograms.sql` and
+`0007_daily_challenge_counts.sql` before deploying the Worker. The browser can run and share
+daily puzzles without the Worker. The updated Worker serves optional score comparisons at
+`GET /daily-score-histogram/YYYY-MM-DD`. Use the private HTML report to see starts, wins,
+shot-limit finishes, estimated unfinished runs, and result copies by puzzle.
+
 ## View a local report
 
 From the repository root, use your existing Wrangler login to generate the latest report.

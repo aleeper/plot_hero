@@ -27,6 +27,8 @@ const stateMigration = readFileSync(new URL("../migrations/0002_us_state_counts.
 const dropoffMigration = readFileSync(new URL("../migrations/0003_dropoff_and_themes.sql", import.meta.url), "utf8");
 const familyMigration = readFileSync(new URL("../migrations/0004_equation_families.sql", import.meta.url), "utf8");
 const publicStatsMigration = readFileSync(new URL("../migrations/0005_public_stats.sql", import.meta.url), "utf8");
+const dailyStatsMigration = readFileSync(new URL("../migrations/0006_daily_score_histograms.sql", import.meta.url), "utf8");
+const dailyCountsMigration = readFileSync(new URL("../migrations/0007_daily_challenge_counts.sql", import.meta.url), "utf8");
 
 function fixture(beforePublicStats?: (db: DatabaseSync) => void) {
   const db = new DatabaseSync(":memory:");
@@ -36,6 +38,8 @@ function fixture(beforePublicStats?: (db: DatabaseSync) => void) {
   db.exec(familyMigration);
   beforePublicStats?.(db);
   db.exec(publicStatsMigration);
+  db.exec(dailyStatsMigration);
+  db.exec(dailyCountsMigration);
   const env = {
     GAME_ORIGIN,
     COLLECTION_ENABLED: "true",
@@ -585,4 +589,73 @@ test("estimate percentile from lower buckets and half the matching bucket after 
   assert.equal(estimateScorePercentile(15, histogram), 20);
   assert.equal(estimateScorePercentile(24, histogram), 70);
   assert.equal(estimateScorePercentile(25, histogram), 100);
+});
+
+test("publish daily winning score buckets only after enough wins for that puzzle", async () => {
+  const { env, db } = fixture();
+  const origin = new URL(ENDPOINT).origin;
+  const read = (day: string) => worker.fetch(new Request(`${origin}/daily-score-histogram/${day}`), env);
+  const dailyWin = { type: "daily_win", mode: "normal", day: "2026-01-01", scoreBucket: 5 };
+  const post = (event: object) => worker.fetch(request(JSON.stringify(event), "US", "CA"), env);
+
+  for (const invalid of [
+    { ...dailyWin, day: "2026-02-30" },
+    { ...dailyWin, day: "9999-12-31" },
+    { ...dailyWin, mode: "expert" },
+    { ...dailyWin, scoreBucket: 0 },
+    { ...dailyWin, equation: "y=3" },
+  ]) {
+    assert.equal((await post(invalid)).status, 400);
+  }
+
+  assert.equal((await read("2026-02-30")).status, 404);
+  for (let index = 0; index < 19; index++) {
+    assert.equal((await post(dailyWin)).status, 204);
+  }
+  assert.equal((await post({ ...dailyWin, day: "2026-01-02" })).status, 204);
+  assert.deepEqual(await (await read(dailyWin.day)).json(), { histogram: [] });
+
+  assert.equal((await post({ ...dailyWin, scoreBucket: 6 })).status, 204);
+  assert.deepEqual(await (await read(dailyWin.day)).json(), {
+    histogram: [{ bucket: 5, count: 19 }, { bucket: 6, count: 1 }],
+  });
+  assert.deepEqual(await (await read("2026-01-02")).json(), { histogram: [] });
+  assert.deepEqual(db.prepare("SELECT * FROM score_histograms").all(), []);
+  assert.deepEqual(db.prepare("SELECT * FROM daily_game_counts").all(), []);
+});
+
+test("aggregate daily starts, finishes and result copies independently of free play", async () => {
+  const { env, db } = fixture();
+  const day = "2026-01-03";
+  const dailyEvent = { day, mode: "normal" };
+  const post = (event: object) => worker.fetch(request(JSON.stringify(event), "US", "CA"), env);
+
+  for (const type of ["daily_start", "daily_out_of_shots", "daily_result_copy"]) {
+    assert.equal((await post({ ...dailyEvent, type, scoreBucket: 5 })).status, 400);
+    assert.equal((await post({ ...dailyEvent, type, day: "2026-02-30" })).status, 400);
+    assert.equal((await post({ ...dailyEvent, type, mode: "expert" })).status, 400);
+    assert.equal((await post({ ...dailyEvent, type })).status, 204);
+  }
+  const results = await Promise.all([
+    post({ ...dailyEvent, type: "daily_start" }),
+    post({ ...dailyEvent, type: "daily_start" }),
+    post({ ...dailyEvent, type: "daily_win", scoreBucket: 5 }),
+    post({ ...dailyEvent, type: "daily_start", day: "2026-01-04" }),
+  ]);
+  assert.deepEqual(results.map((result) => result.status), [204, 204, 204, 204]);
+
+  const counts = db.prepare("SELECT * FROM daily_challenge_counts ORDER BY puzzle").all()
+    .map((row) => ({ ...row }));
+  assert.deepEqual(counts, [
+    { puzzle: day, starts: 3, wins: 1, out_of_shots: 1, result_copies: 1 },
+    { puzzle: "2026-01-04", starts: 1, wins: 0, out_of_shots: 0, result_copies: 0 },
+  ]);
+  assert.deepEqual(
+    db.prepare("SELECT * FROM daily_score_histograms").all().map((row) => ({ ...row })),
+    [{ puzzle: day, bucket: 5, count: 1 }],
+  );
+  assert.deepEqual(db.prepare("SELECT * FROM daily_game_counts").all(), []);
+  assert.equal((await worker.fetch(
+    new Request(new URL("/daily-challenge-counts", ENDPOINT)), env,
+  )).status, 404);
 });

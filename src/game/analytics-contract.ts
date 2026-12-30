@@ -18,6 +18,8 @@ export type Milestone = (typeof ATTEMPT_MILESTONES | typeof TARGET_MILESTONES)[n
 
 export type AnalyticsEvent =
   | { type: "visit" | "mode_change"; mode: string }
+  | { type: "daily_start" | "daily_out_of_shots" | "daily_result_copy"; mode: string; day: string }
+  | { type: "daily_win"; mode: string; day: string; scoreBucket: number }
   | { type: "start"; mode: string; theme?: string }
   | { type: "theme_switch"; mode: string; theme: string }
   | { type: "reset"; mode: string; status: "untouched" | "won" }

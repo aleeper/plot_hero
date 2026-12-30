@@ -235,6 +235,11 @@ select {
   color: white;
 }
 
+.daily-result {
+  pointer-events: auto;
+  padding-inline: clamp(0.5rem, 3vw, 1.8rem);
+}
+
 .history-panel,
 .history-list {
   min-height: 0;

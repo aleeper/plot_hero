@@ -37,3 +37,14 @@ export async function loadScoreHistograms(endpoint: string | undefined, signal: 
   }
   return histograms;
 }
+
+export async function loadDailyHistogram(endpoint: string | undefined, day: string, signal: AbortSignal) {
+  const data = await readPublicStats(endpoint, `/daily-score-histogram/${day}`, signal);
+  if (!Array.isArray(data?.histogram)) return;
+  const histogram: ScoreBucketCount[] = [];
+  for (const entry of data.histogram) {
+    if (!isCount(entry?.bucket) || !isCount(entry.count)) return;
+    histogram.push({ bucket: entry.bucket, count: entry.count });
+  }
+  return histogram;
+}

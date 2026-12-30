@@ -4,6 +4,7 @@ import { themes, loadTheme, saveTheme } from "./themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import { CopyBoardLink } from "./components/CopyBoardLink";
+import { CopyDailyResult } from "./components/CopyDailyResult";
 import {
   createBoardAnalytics,
   createPageVisit,
@@ -16,6 +17,11 @@ import {
 import { clearBoardLink, readBoardLink } from "./game/board-link";
 import { nextSeed } from "./game/board";
 import { MODE_CONFIGS } from "./game/config";
+import { DAILY_SHOT_LIMIT, utcDay } from "./game/daily-challenge";
+import {
+  createDailyLink, dailyResultText, dailyRunKey, dailyShotTiles, readDailyLink, readDailyShots,
+  recordFirstDailyCopy, restoreDailyGame, saveDailyShots, withDailyRunLock,
+} from "./game/daily-run";
 import {
   applyShot,
   changeMode,
@@ -25,8 +31,8 @@ import {
   restartGame,
   undoLastShot,
 } from "./game/engine";
-import { loadScoreHistograms, loadWorldwideGames, type ScoreHistograms } from "./game/public-stats";
-import { estimateScorePercentile, scoreForHitCount } from "./game/score";
+import { loadDailyHistogram, loadScoreHistograms, loadWorldwideGames, type ScoreHistograms } from "./game/public-stats";
+import { estimateScorePercentile, scoreBucket, scoreForHitCount } from "./game/score";
 import { localScoreStore } from "./game/storage";
 import type { Blob, DestroyedMarker, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
 
@@ -65,12 +71,22 @@ const recordPageVisit = createPageVisit();
 const EQUATION_FAMILY_FLUSH_MS = 30_000;
 
 export default function App() {
-  const [game, setGame] = useState(() => {
+  const [dailyDay, setDailyDay] = useState(() => readDailyLink(window.location.search));
+  const [today, setToday] = useState(() => utcDay());
+  const [dailyGame, setDailyGame] = useState(() => dailyDay ? restoreDailyGame(dailyDay) : undefined);
+  const [dailyPercentile, setDailyPercentile] = useState<number>();
+  const practiceLink = useRef<string>();
+  const [practiceGame, setPracticeGame] = useState(() => {
     const board = readBoardLink(window.location.search);
     return createGameState(board?.modeId, board?.seed);
   });
+  const game = dailyGame ?? practiceGame;
+  const setGame = dailyGame ? setDailyGame : setPracticeGame;
   const [equationInput, setEquationInput] = useState("");
-  const [equationRecallHistory, setEquationRecallHistory] = useState<string[]>([]);
+  const [equationRecallHistory, setEquationRecallHistory] = useState<string[]>(() =>
+    dailyDay ? [...readDailyShots(dailyDay)].reverse() : [],
+  );
+  const practiceRecallHistory = useRef<string[]>([]);
   const [equationHistoryIndex, setEquationHistoryIndex] = useState<number | null>(null);
   const [equationDraft, setEquationDraft] = useState("");
   const [error, setError] = useState("");
@@ -143,22 +159,62 @@ export default function App() {
   const latestEquation = game.turns[game.turns.length - 1]?.equation ?? EQUATION_EXAMPLES[0];
   const remainingTargets = remainingTargetCount(game);
   const gameWon = remainingTargets === 0;
+  const dailyOutOfShots = Boolean(dailyDay && game.shotCount >= DAILY_SHOT_LIMIT);
+  const gameOver = gameWon || dailyOutOfShots;
   const showWin = gameWon && !activeAnimation;
+  const showDailyResult = Boolean(dailyDay && gameOver && !activeAnimation);
+  const showPracticeWin = showWin && !dailyDay;
   useEffect(() => {
-    if (!showRecords && !showWin) return;
+    if (!showRecords && !showPracticeWin) return;
     const controller = new AbortController();
     void loadScoreHistograms(ANALYTICS_ENDPOINT, controller.signal).then((data) => {
       if (data && !controller.signal.aborted) setHistograms(data);
     });
     return () => controller.abort();
-  }, [showRecords, showWin]);
+  }, [showRecords, showPracticeWin]);
+
+  useEffect(() => {
+    function refreshToday() {
+      setToday(utcDay());
+    }
+    const timer = window.setInterval(refreshToday, 15_000);
+    window.addEventListener("focus", refreshToday);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshToday);
+    };
+  }, []);
+
+  useEffect(() => {
+    const day = dailyDay;
+    if (!day) return;
+    const syncRun = (event: StorageEvent) => {
+      if (event.key !== dailyRunKey(day) || !event.newValue) return;
+      setDailyGame(restoreDailyGame(day));
+      setEquationRecallHistory([...readDailyShots(day)].reverse());
+      resetEquationHistoryNavigation();
+      setActiveAnimation(null);
+    };
+    window.addEventListener("storage", syncRun);
+    return () => window.removeEventListener("storage", syncRun);
+  }, [dailyDay]);
+
+  useEffect(() => {
+    setDailyPercentile(undefined);
+    if (!dailyDay || !showWin) return;
+    const controller = new AbortController();
+    void loadDailyHistogram(ANALYTICS_ENDPOINT, dailyDay, controller.signal).then((data) => {
+      if (data && !controller.signal.aborted) setDailyPercentile(estimateScorePercentile(game.score, data));
+    });
+    return () => controller.abort();
+  }, [dailyDay, showWin, game.score]);
 
   function percentileFor(score: number, modeId: string) {
     const histogram = histograms?.[modeId];
     return histogram ? estimateScorePercentile(score, histogram) : undefined;
   }
 
-  const winPercentile = showWin ? percentileFor(game.score, game.modeId) : undefined;
+  const winPercentile = showPracticeWin ? percentileFor(game.score, game.modeId) : undefined;
   const boardAspectRatio =
     (game.bounds.xMax - game.bounds.xMin) / (game.bounds.yMax - game.bounds.yMin);
   const boardWidthStyle = `min(100%, calc((100vh - 15rem) * ${boardAspectRatio}))`;
@@ -167,7 +223,7 @@ export default function App() {
   useEffect(() => {
     if (!activeAnimation) {
       setProgressDistance(null);
-      if (!gameWon) {
+      if (!gameOver) {
         focusEquationInputAtEnd();
       }
       return;
@@ -352,13 +408,32 @@ export default function App() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (activeAnimation || gameWon) {
-      return;
+    if (activeAnimation || gameOver) return;
+    const equation = equationInput.trim();
+    const day = dailyDay;
+    if (day) {
+      withDailyRunLock(day, () => {
+        if (readDailyLink(window.location.search) === day) plotEquation(equation, day);
+      });
+    } else {
+      plotEquation(equation, day);
     }
+  }
 
+  function plotEquation(submittedEquation: string, day: string | undefined) {
     try {
-      const submittedEquation = equationInput.trim();
+      const storedShots = day ? readDailyShots(day) : [];
+      if (day && storedShots.length !== game.shotCount) {
+        const restored = restoreDailyGame(day, storedShots);
+        if (restored.shotCount !== game.shotCount) {
+          setDailyGame(restored);
+          return;
+        }
+      }
       const { nextState, plotted, outcome, classify } = applyShot(game, submittedEquation);
+      if (day) {
+        saveDailyShots(day, [...storedShots.slice(0, game.shotCount), submittedEquation]);
+      }
       setGame(nextState);
       setEquationRecallHistory((current) => [submittedEquation, ...current]);
       setError("");
@@ -383,6 +458,22 @@ export default function App() {
       const finish = outcome.targetHits === remainingTargets
         ? { shots: nextState.shotCount, targetsHit: mode.generation.targetCount, score: nextState.score }
         : undefined;
+      if (day) {
+        if (reportingEnabled && loadUsageStatsPreference()) {
+          const puzzle = { mode: game.modeId, day };
+          if (nextState.shotCount === 1) {
+            void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { ...puzzle, type: "daily_start" });
+          }
+          if (finish) {
+            void sendAnalyticsEvent(ANALYTICS_ENDPOINT, {
+              ...puzzle, type: "daily_win", scoreBucket: scoreBucket(finish.score),
+            });
+          } else if (nextState.shotCount === DAILY_SHOT_LIMIT) {
+            void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { ...puzzle, type: "daily_out_of_shots" });
+          }
+        }
+        return;
+      }
       if (finish) {
         const { modeId, score } = nextState;
         const best = Math.max(score, localScoreStore.loadBestScores()[modeId] ?? 0);
@@ -407,6 +498,48 @@ export default function App() {
     }
   }
 
+  function handleDailyResultCopy(day: string) {
+    if (!reportingEnabled) return;
+    withDailyRunLock(day, () => {
+      if (loadUsageStatsPreference() && recordFirstDailyCopy(day)) {
+        void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { type: "daily_result_copy", mode: game.modeId, day });
+      }
+    });
+  }
+
+  function openDaily(day: string | undefined) {
+    if (activeAnimation) return;
+    flushEquationFamilies();
+    const pageUrl = window.location.href;
+    if (day) {
+      window.history.replaceState(window.history.state, "", createDailyLink(pageUrl, day));
+    } else if (practiceLink.current) {
+      window.history.replaceState(window.history.state, "", practiceLink.current);
+    } else {
+      const url = new URL(pageUrl);
+      url.searchParams.delete("daily");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    setDailyDay(day);
+    setDailyGame(day ? restoreDailyGame(day) : undefined);
+    setEquationInput("");
+    setEquationRecallHistory(day ? [...readDailyShots(day)].reverse() : practiceRecallHistory.current);
+    setShowEquationHelp(false);
+    resetEquationHistoryNavigation();
+    setError("");
+    focusEquationInputAtEnd();
+  }
+
+  function handleEnterDaily() {
+    if (!dailyDay) {
+      practiceLink.current = window.location.href;
+      practiceRecallHistory.current = equationRecallHistory;
+    }
+    const currentDay = utcDay();
+    setToday(currentDay);
+    openDaily(currentDay);
+  }
+
   function handleModeChange(nextModeId: string) {
     if (nextModeId === game.modeId) {
       return;
@@ -426,11 +559,11 @@ export default function App() {
   }
 
   function handleUndo() {
-    if (activeAnimation) {
+    if (activeAnimation || dailyDay) {
       return;
     }
 
-    setGame((current) => undoLastShot(current));
+    setPracticeGame((current) => undoLastShot(current));
     resetEquationHistoryNavigation();
     setError("");
   }
@@ -455,7 +588,7 @@ export default function App() {
       return;
     }
 
-    setGame((current) => clearStoredGraphs(current));
+    setGame(clearStoredGraphs(game));
   }
 
   return (
@@ -531,16 +664,16 @@ export default function App() {
               </div>
               <div style={{ display: "grid", gap: "0.15rem", textAlign: "right", minWidth: 95 }}>
                 <strong style={{ fontSize: "1.45rem", color: "var(--accent-strong)" }}>
-                  {game.shotCount}
+                  {dailyDay ? `${game.shotCount}/${DAILY_SHOT_LIMIT}` : game.shotCount}
                 </strong>
                 <span style={{ color: "var(--muted)" }}>Shots</span>
               </div>
-              <button className="records-button" type="button" aria-haspopup="dialog" onClick={() => setShowRecords(true)}>
+              {!dailyDay ? <button className="records-button" type="button" aria-haspopup="dialog" onClick={() => setShowRecords(true)}>
                 <strong style={{ fontSize: "1rem", color: "var(--accent-strong)" }}>
                   {displayBestScore ?? "—"}
                 </strong>
                 <span style={{ color: "var(--muted)" }}>{mode.label} best · Records</span>
-              </button>
+              </button> : null}
             </div>
           </div>
         </header>
@@ -617,13 +750,31 @@ export default function App() {
                   </div>
                 ) : null}
               </div>
-              {showWin ? (
+              {showPracticeWin || showDailyResult ? (
                 <div className="win-overlay">
-                  <div className="win-overlay__panel">
-                    <strong>You Win!</strong>
-                    <span>Final Score: {game.score}</span>
+                  <div className={showDailyResult ? "win-overlay__panel daily-result" : "win-overlay__panel"}>
+                    <strong>{gameWon ? "You Win!" : "Out of Shots"}</strong>
+                    {dailyDay ? (
+                      <span>{mode.generation.targetCount - remainingTargets}/{mode.generation.targetCount} globs cleared · {game.score} points</span>
+                    ) : <span>Final Score: {game.score}</span>}
                     {winPercentile !== undefined ? (
                       <small>Estimated global percentile · {winPercentile}% in {mode.label}</small>
+                    ) : null}
+                    {dailyDay && dailyPercentile !== undefined ? (
+                      <small>Estimated score percentile for this puzzle · {dailyPercentile}%</small>
+                    ) : null}
+                    {dailyDay ? (
+                      <>
+                        <span role="img" aria-label={`Hits by shot: ${game.turns.map((turn) => turn.targetHits).join(", ")}`}>
+                          {dailyShotTiles(game)}
+                        </span>
+                        <small>⬜ Miss · 🟨 1 hit · 🟩 2 hits · 🟪 3+ hits</small>
+                        <CopyDailyResult
+                          key={dailyDay}
+                          result={dailyResultText(dailyDay, game, mode.generation.targetCount, createDailyLink(window.location.href, dailyDay))}
+                          onCopy={() => handleDailyResultCopy(dailyDay)}
+                        />
+                      </>
                     ) : null}
                   </div>
                 </div>
@@ -698,9 +849,9 @@ export default function App() {
                       onChange={(event) => handleEquationInputChange(event.target.value)}
                       onKeyDown={handleEquationHistoryKeyDown}
                       placeholder={latestEquation}
-                      disabled={Boolean(activeAnimation) || gameWon}
+                      disabled={Boolean(activeAnimation) || gameOver}
                     />
-                    <button type="submit" disabled={Boolean(activeAnimation) || gameWon}>
+                    <button type="submit" disabled={Boolean(activeAnimation) || gameOver}>
                       Plot equation
                     </button>
                   </div>
@@ -743,7 +894,7 @@ export default function App() {
                     }}
                   >
                     <span style={{ color: "var(--accent-strong)", fontWeight: 600 }}>
-                      Mode: {mode.label}
+                      {dailyDay ? "Daily Challenge" : `Mode: ${mode.label}`}
                     </span>
                     <button
                       type="button"
@@ -771,13 +922,26 @@ export default function App() {
               </div>
 
               <div style={{ display: "grid", gap: "0.55rem" }}>
-                <button
+                {dailyDay ? (
+                  <>
+                    <small style={{ color: "var(--muted)" }}>
+                      {dailyDay} · {DAILY_SHOT_LIMIT} shots to clear the board. Each plotted shot counts.
+                    </small>
+                    <button type="button" onClick={() => openDaily(undefined)} disabled={Boolean(activeAnimation)}>Free play</button>
+                  </>
+                ) : null}
+                {dailyDay !== today ? (
+                  <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>
+                    {dailyDay ? "Today's challenge" : "Daily Challenge"}
+                  </button>
+                ) : null}
+                {!dailyDay ? <button
                   type="button"
                   onClick={handleUndo}
                   disabled={Boolean(activeAnimation) || game.history.length === 0}
                 >
                   Undo
-                </button>
+                </button> : null}
                 <button
                   type="button"
                   onClick={handleRemoveOldGraphs}
@@ -785,10 +949,12 @@ export default function App() {
                 >
                   Remove Old Graphs
                 </button>
-                <button type="button" onClick={handleRestart}>
-                  New board
-                </button>
-                <CopyBoardLink key={`${game.modeId}:${game.seed}`} modeId={game.modeId} seed={game.seed} />
+                {!dailyDay ? (
+                  <>
+                    <button type="button" onClick={handleRestart}>New board</button>
+                    <CopyBoardLink key={`${game.modeId}:${game.seed}`} modeId={game.modeId} seed={game.seed} />
+                  </>
+                ) : null}
               </div>
             </section>
 
@@ -912,7 +1078,7 @@ export default function App() {
               label="Mode"
               value={game.modeId}
               onChange={(event) => handleModeChange(event.target.value)}
-              disabled={Boolean(activeAnimation)}
+              disabled={Boolean(activeAnimation) || Boolean(dailyDay)}
             >
               {Object.values(MODE_CONFIGS).map((config) => (
                 <option key={config.id} value={config.id}>
