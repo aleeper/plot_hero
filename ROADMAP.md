@@ -2,7 +2,7 @@
 
 ## Direction
 
-Keep classroom play free, ad-free, and usable without student accounts. Measure adoption before investing in paid features. Keep the existing GitHub Pages URL and deployment. Defer a dedicated domain until there is meaningful usage. If the origin changes, plan how players can transfer local records.
+Keep classroom play free, ad-free, and usable without student accounts. Measure adoption before investing in paid features. Keep the existing GitHub Pages URL and deployment. Defer a dedicated domain until there is meaningful usage.
 
 ## Phase 1 — Measure adoption
 
@@ -35,13 +35,11 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 
 - [ ] Build a private, access-controlled dashboard if the local report becomes cumbersome. Consider hourly aggregates for time-of-day trends.
 - [x] Add a cached public worldwide games-played counter showing only the overall total.
-- [ ] Add a For Teachers page with an optional external donation link for adults.
 
 ## Phase 2 — Increase classroom value
 
 - [x] Expand personal records by mode through [ScoreStore](src/game/storage.ts) and preserve existing local best scores.
 - [x] Add approximate global score percentiles using aggregate score histograms by mode.
-- [ ] Consider local record export/import for device or domain changes.
 - [x] Add shareable URLs that recreate the starting board from its mode and [seed](src/game/random.ts).
 - [x] Show the board link and a fixed-width board code in **Share board**. Let players enter the code in **Open board**.
 - [x] Schedule daily challenges and add spoiler-free result sharing and per-puzzle score percentiles.
@@ -55,8 +53,9 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Shorten the [privacy notice](public/privacy.html) around what stays on the device, what players can share, and how to turn off gameplay statistics. Describe location in terms of country and U.S. state.
 - [ ] Consider a Practice point cost later if the undo counter gives players too little incentive.
 - [ ] Revisit a browsable archive when there are curated boards worth featuring. Keep dated challenge links available for sharing.
-- [x] Add standalone Lines and Parabolas walkthroughs with screenshots and links to their Practice boards.
+- [x] Add standalone Lines and Parabolas walkthroughs with screenshots and links to their Practice boards. These lessons serve as the classroom resource in place of a For Teachers page.
 - [x] Let players read either walkthrough alongside the game, with an independent scroll area and a drawer on smaller screens.
+- [x] Show a short How to Play guide on the first visit and let players reopen it from the equation editor.
 - [ ] Publish a free introductory classroom worksheet.
 
 ### Deferred — Authored boards

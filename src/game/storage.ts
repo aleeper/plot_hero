@@ -1,9 +1,26 @@
 import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./config.ts";
 
 const PRACTICE_MODE_KEY = "plot-hero-practice-mode";
+const HOW_TO_PLAY_SEEN_KEY = "plot-hero-how-to-play-seen";
 const BEST_SCORE_KEY = "plot-hero-best-score";
 const LEGACY_BEST_SCORE_KEY = "green-globs-best-score";
 const MODE_SCORE_PREFIX = `${BEST_SCORE_KEY}:`;
+
+export function hasSeenHowToPlay() {
+  try {
+    return window.localStorage.getItem(HOW_TO_PLAY_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markHowToPlaySeen() {
+  try {
+    window.localStorage.setItem(HOW_TO_PLAY_SEEN_KEY, "1");
+  } catch {
+    // The guide can still be dismissed for this visit.
+  }
+}
 
 export function loadPracticeMode() {
   try {

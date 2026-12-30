@@ -39,7 +39,7 @@ import {
 } from "./game/engine";
 import { loadDailyHistogram, loadScoreHistograms, type ScoreHistograms } from "./game/public-stats";
 import { estimateScorePercentile, scoreBucket, scoreForHitCount } from "./game/score";
-import { loadPracticeMode, localScoreStore, savePracticeMode } from "./game/storage";
+import { hasSeenHowToPlay, loadPracticeMode, localScoreStore, markHowToPlaySeen, savePracticeMode } from "./game/storage";
 import type { Blob, DestroyedMarker, GameState, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
 
 interface ActiveAnimation {
@@ -115,7 +115,7 @@ export default function App() {
   const [showLessons, setShowLessons] = useState(Boolean(lesson));
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [showEquationHelp, setShowEquationHelp] = useState(false);
+  const [showHowToPlay, setShowHowToPlay] = useState(() => !hasSeenHowToPlay());
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot>({ fps: 0 });
   const equationInputRef = useRef<HTMLInputElement | null>(null);
@@ -124,6 +124,11 @@ export default function App() {
   const [usageStatsEnabled, setUsageStatsEnabled] = useState(loadUsageStatsPreference);
 
   const reportingEnabled = Boolean(ANALYTICS_ENDPOINT && usageStatsEnabled);
+
+  function closeHowToPlay() {
+    setShowHowToPlay(false);
+    markHowToPlaySeen();
+  }
 
   function applyUsageStatsPreference(enabled: boolean) {
     setUsageStatsEnabled(enabled);
@@ -470,7 +475,7 @@ export default function App() {
       setError("");
       setEquationInput("");
       resetEquationHistoryNavigation();
-      setShowEquationHelp(false);
+      setShowHowToPlay(false);
       setActiveAnimation({
         durationMs: mode.presentation.plotDurationMs,
         settleMs: mode.presentation.postShotPauseMs,
@@ -558,7 +563,7 @@ export default function App() {
     setDailyGame(day ? restoreDailyGame(day) : undefined);
     setEquationInput("");
     setEquationRecallHistory(day ? [...readDailyShots(day)].reverse() : practiceRecallHistory.current);
-    setShowEquationHelp(false);
+    setShowHowToPlay(false);
     resetEquationHistoryNavigation();
     setError("");
     focusEquationInputAtEnd();
@@ -598,7 +603,7 @@ export default function App() {
     boardAnalytics.current = createBoardAnalytics();
     setActiveAnimation(null);
     setProgressDistance(null);
-    setShowEquationHelp(false);
+    setShowHowToPlay(false);
     resetEquationHistoryNavigation();
     setError("");
   }
@@ -778,7 +783,10 @@ export default function App() {
         <section className="equation-editor rounded-xl border border-line bg-panel p-1.5 sm:p-2" aria-label="Equation editor">
           <form className="grid gap-1" onSubmit={handleSubmit}>
             {error ? <p className="max-h-12 overflow-auto px-1 text-sm text-danger" id="equation-error" role="alert">{error}</p> : null}
-            <div className="equation-controls grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 sm:gap-2">
+            <div className="equation-controls grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-1 sm:gap-2">
+              <IconButton label="How to Play" aria-haspopup="dialog" onClick={() => setShowHowToPlay(true)}>
+                <Icon name="help" className="size-[1.125rem]" />
+              </IconButton>
               <input
                 className="field min-h-(--control-size) w-full min-w-0 px-2 font-mono text-base sm:px-3"
                 id="equation-input"
@@ -799,9 +807,6 @@ export default function App() {
                 Plot <Icon name="plot" className="hidden size-4 sm:block short-landscape:hidden" />
               </Button>
               <div role="group" aria-label="Equation tools" className="equation-tools flex items-center border-l border-line pl-0.5 sm:gap-0.5 sm:pl-2">
-                <IconButton label="Show sample equations" title="Sample equations" aria-haspopup="dialog" onClick={() => setShowEquationHelp(true)}>
-                  <Icon name="help" className="size-[1.125rem]" />
-                </IconButton>
                 {!dailyDay ? (
                   <span className="relative grid">
                     <IconButton
@@ -862,23 +867,32 @@ export default function App() {
           )}
         </Modal>
       ) : null}
-      {showEquationHelp ? (
-        <Modal title="Sample Equations" onClose={() => setShowEquationHelp(false)}>
-          <div className="mt-3 grid gap-2">
-            {equationExamples.map((example) => (
-              <Button
-                key={example}
-                className="justify-start text-left font-mono"
-                onClick={() => {
-                  handleEquationInputChange(example);
-                  setShowEquationHelp(false);
-                  focusEquationInputAtEnd(true);
-                }}
-                disabled={Boolean(activeAnimation)}
-              >
-                {example}
-              </Button>
-            ))}
+      {showHowToPlay ? (
+        <Modal title="How to Play" onClose={closeHowToPlay}>
+          <div className="mt-3 grid gap-3 text-sm">
+            <p>Enter an explicit equation solved for <var>x</var> or <var>y</var>, or an implicit equation using both. Press <strong>Plot</strong> to draw it.</p>
+            <p>Aim to clear the board. The more globs you hit with one shot, the more points you earn.</p>
+            <p>Press <kbd className="font-semibold">↑ Up Arrow</kbd> in the equation box to bring back your last plotted equation.</p>
+            <div className="grid gap-2">
+              <p className="text-muted">Choose an example to put it in the equation box.</p>
+              <div className="flex flex-wrap gap-2">
+                {equationExamples.map((example) => (
+                  <Button
+                    key={example}
+                    className="font-mono"
+                    onClick={() => {
+                      handleEquationInputChange(example);
+                      closeHowToPlay();
+                      focusEquationInputAtEnd(true);
+                    }}
+                    disabled={Boolean(activeAnimation)}
+                  >
+                    {example}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <Button variant="primary" className="justify-self-end" onClick={closeHowToPlay}>Got it</Button>
           </div>
         </Modal>
       ) : null}

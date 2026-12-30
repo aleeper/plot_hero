@@ -166,7 +166,7 @@
 
 @media (width < 376px), (max-height: 420px) and (orientation: landscape) {
   .equation-controls {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .equation-tools {
