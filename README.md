@@ -37,8 +37,9 @@ npm run preview -- --host --base /plot_hero/
 ## Share a board
 
 The homepage opens today's Daily Challenge. Choose **Practice** to play a random board.
-In Practice, **Share board** shows the difficulty, seed, and a link to the starting layout.
-Copy the link or give players the difficulty and seed to enter under **Open board**.
+In Practice, **Share board** shows a board code and a link to the starting layout.
+Copy the link or give players the code to enter under **Open board**. Codes use `N` for
+Normal or `E` for Expert, followed by ten digits in two groups, as in `N-00000-01856`.
 Opening or reloading the link starts that board from the beginning. **New board** creates
 a fresh random board in the current difficulty. A link with invalid practice board details
 opens a random Normal board.

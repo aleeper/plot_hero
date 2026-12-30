@@ -1,8 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
-import { createBoardLink, readBoardDetails, type BoardDetails } from "../game/board-link";
-import { MODE_CONFIGS } from "../game/config";
+import { createBoardCode, createBoardLink, readBoardCode, type BoardDetails } from "../game/board-link";
 import { Modal } from "./Modal";
-import { SelectField } from "./SelectField";
 
 export function BoardLinks({ modeId, seed, onOpen }: BoardDetails & {
   onOpen: (board: BoardDetails) => void;
@@ -16,7 +14,7 @@ export function BoardLinks({ modeId, seed, onOpen }: BoardDetails & {
       <button type="button" aria-haspopup="dialog" onClick={() => setDialog("open")}>Open board</button>
       {dialog === "share" ? <ShareBoardDialog modeId={modeId} seed={seed} onClose={close} /> : null}
       {dialog === "open" ? (
-        <OpenBoardDialog modeId={modeId} onClose={close} onOpen={(board) => {
+        <OpenBoardDialog onClose={close} onOpen={(board) => {
           onOpen(board);
           close();
         }} />
@@ -27,6 +25,7 @@ export function BoardLinks({ modeId, seed, onOpen }: BoardDetails & {
 
 function ShareBoardDialog({ modeId, seed, onClose }: BoardDetails & { onClose: () => void }) {
   const [copyStatus, setCopyStatus] = useState("");
+  const code = createBoardCode(modeId, seed);
   const link = createBoardLink(window.location.href, modeId, seed);
 
   async function copyLink() {
@@ -41,10 +40,10 @@ function ShareBoardDialog({ modeId, seed, onClose }: BoardDetails & { onClose: (
   return (
     <Modal title="Share board" onClose={onClose}>
       <div className="board-dialog">
-        <p>Share the link or have players enter these details under <strong>Practice → Open board</strong>.</p>
-        <dl className="board-details">
-          <div><dt>Difficulty</dt><dd>{MODE_CONFIGS[modeId].label}</dd></div>
-          <div><dt>Seed</dt><dd>{seed}</dd></div>
+        <p>Share the link or have players enter the code under <strong>Practice → Open board</strong>.</p>
+        <dl className="board-code">
+          <dt>Board code</dt>
+          <dd>{code}</dd>
         </dl>
         <label className="board-field">
           Board link
@@ -59,8 +58,7 @@ function ShareBoardDialog({ modeId, seed, onClose }: BoardDetails & { onClose: (
   );
 }
 
-function OpenBoardDialog({ modeId, onClose, onOpen }: {
-  modeId: string;
+function OpenBoardDialog({ onClose, onOpen }: {
   onClose: () => void;
   onOpen: (board: BoardDetails) => void;
 }) {
@@ -70,9 +68,9 @@ function OpenBoardDialog({ modeId, onClose, onOpen }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const board = readBoardDetails(String(fields.get("mode")), String(fields.get("seed")).trim());
+    const board = readBoardCode(String(fields.get("code") ?? ""));
     if (!board) {
-      setError("Enter a seed from 0 to 4294967295, using digits only.");
+      setError("Check the letter and all ten digits, including the leading zeros.");
       return;
     }
 
@@ -82,16 +80,16 @@ function OpenBoardDialog({ modeId, onClose, onOpen }: {
   return (
     <Modal title="Open board" onClose={onClose}>
       <form className="board-dialog" onSubmit={submit}>
-        <p>Enter the difficulty and seed from a shared Practice board.</p>
-        <SelectField label="Difficulty" name="mode" defaultValue={modeId}>
-          {Object.values(MODE_CONFIGS).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-        </SelectField>
+        <p>Enter the code shown in <strong>Share board</strong>.</p>
         <label className="board-field">
-          Seed
+          Board code
           <input
-            name="seed"
-            inputMode="numeric"
+            className="board-code-input"
+            name="code"
+            placeholder="N-00000-01856"
+            autoCapitalize="characters"
             autoComplete="off"
+            spellCheck={false}
             required
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}

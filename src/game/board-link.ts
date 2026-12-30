@@ -1,5 +1,7 @@
 import { MODE_CONFIGS } from "./config";
 
+const BOARD_CODE_PREFIXES: Record<string, string> = { normal: "N", expert: "E" };
+
 export interface BoardDetails {
   modeId: string;
   seed: number;
@@ -13,13 +15,27 @@ export function readBoardLink(search: string) {
   return readBoardDetails(modeId, seedText);
 }
 
-export function readBoardDetails(modeId?: string, seedText?: string): BoardDetails | undefined {
+function readBoardDetails(modeId?: string, seedText?: string): BoardDetails | undefined {
   if (!modeId || !Object.prototype.hasOwnProperty.call(MODE_CONFIGS, modeId) || !seedText || /\D/.test(seedText)) {
     return undefined;
   }
 
   const seed = Number(seedText);
   return seed <= 0xffffffff ? { modeId, seed } : undefined;
+}
+
+export function createBoardCode(modeId: string, seed: number) {
+  const digits = String(seed).padStart(10, "0");
+  return `${BOARD_CODE_PREFIXES[modeId]}-${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
+export function readBoardCode(code: string): BoardDetails | undefined {
+  const match = /^([A-Z])\s*-?\s*(\d{5})\s*-?\s*(\d{5})$/i.exec(code.trim());
+  if (!match) return;
+
+  const [, prefix, first, second] = match;
+  const modeId = Object.keys(BOARD_CODE_PREFIXES).find((mode) => BOARD_CODE_PREFIXES[mode] === prefix.toUpperCase());
+  return readBoardDetails(modeId, first + second);
 }
 
 export function createBoardLink(pageUrl: string, modeId: string, seed: number) {

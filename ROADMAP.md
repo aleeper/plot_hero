@@ -43,7 +43,7 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Add approximate global score percentiles using aggregate score histograms by mode.
 - [ ] Consider local record export/import for device or domain changes.
 - [x] Add shareable URLs that recreate the starting board from its mode and [seed](src/game/random.ts).
-- [x] Show the board link, difficulty, and seed in **Share board**. Let players type the difficulty and seed into **Open board**.
+- [x] Show the board link and a fixed-width board code in **Share board**. Let players enter the code in **Open board**.
 - [x] Schedule daily challenges and add spoiler-free result sharing and per-puzzle score percentiles.
 - [x] Open today's Daily Challenge at the site URL and put Practice one click away. Use `?play=practice` for a random board. Keep existing `?mode=…&seed=…` classroom links and `?daily=YYYY-MM-DD` challenge links working on GitHub Pages.
 - [x] Center the graph and equation editor in a single column. Size the graph to the space left by the header and editor so **Plot** stays reachable when the header wraps, stats load, or the phone keyboard opens. Give Settings a direct header button. Keep **New board** and **Share board** easy to find in Practice, with compact help, history, and cleanup buttons in the editor.
