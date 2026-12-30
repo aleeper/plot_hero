@@ -826,7 +826,7 @@ export default function App() {
                   onClick={handleRemoveOldGraphs}
                   disabled={Boolean(activeAnimation) || game.storedGraphs.length === 0}
                 >
-                  <Icon name="clear" className="size-[1.125rem]" />
+                  <Icon name="brush" className="size-[1.125rem]" />
                 </IconButton>
               </div>
             </div>
