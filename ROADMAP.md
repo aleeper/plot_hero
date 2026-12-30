@@ -56,6 +56,7 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Add standalone Lines and Parabolas walkthroughs with screenshots and links to their Practice boards. These lessons serve as the classroom resource in place of a For Teachers page.
 - [x] Let players read either walkthrough alongside the game, with an independent scroll area and a drawer on smaller screens.
 - [x] Show a short How to Play guide on the first visit and let players reopen it from the equation editor.
+- [x] Accept handwritten multiplication such as `3x` and `3(x + 1)` in the equation editor and show examples in How to Play.
 - [ ] Publish a free introductory classroom worksheet.
 
 ### Deferred — Authored boards

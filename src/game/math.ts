@@ -3,11 +3,8 @@ import { MODE_CONFIGS } from "./config";
 import { equationFamily } from "./equation-family";
 import type { ModeConfig, ParsedEquation } from "./types";
 
-const BASE_FUNCTIONS = new Set([
-  "x",
-  "y",
-  "pi",
-  "e",
+const SCALAR_IDENTIFIERS = new Set(["x", "y", "pi", "e"]);
+const FUNCTION_NAMES = new Set([
   "sin",
   "cos",
   "tan",
@@ -57,7 +54,10 @@ function validateIdentifiers(expression: string, mode: ModeConfig) {
   for (const identifier of identifiers) {
     const lower = identifier.toLowerCase();
 
-    if (!BASE_FUNCTIONS.has(lower)) {
+    if (!SCALAR_IDENTIFIERS.has(lower) && !FUNCTION_NAMES.has(lower)) {
+      if (/^[xy]{2,}$/.test(lower)) {
+        throw new Error(`Use * to multiply variables. Did you mean "${[...lower].join("*")}"?`);
+      }
       throw new Error(`Unsupported identifier "${identifier}".`);
     }
 
@@ -83,8 +83,34 @@ function validateIdentifiers(expression: string, mode: ModeConfig) {
   }
 }
 
+function insertMultiplication(source: string) {
+  // Keep numbers, identifiers, strings, and comments intact while finding adjacent factors.
+  const tokens = /(?<number>0x[0-9a-f]+|0b[01]+|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)|[a-z_][a-z0-9_]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S/g;
+  let result = "";
+  let end = 0;
+  let endsFactor = false;
+  let endsFunctionName = false;
+
+  for (const match of source.matchAll(tokens)) {
+    const token = match[0];
+    if (token.startsWith("/*")) continue;
+
+    const startsFactor = token === "(" || SCALAR_IDENTIFIERS.has(token) || FUNCTION_NAMES.has(token);
+    result += source.slice(end, match.index);
+    if (endsFactor && startsFactor) result += "*";
+    result += token;
+    end = match.index + token.length;
+
+    // A parenthesized function name can still be called, as in (sin)(x).
+    endsFunctionName = FUNCTION_NAMES.has(token) || (token === ")" && endsFunctionName);
+    endsFactor = Boolean(match.groups?.number) || SCALAR_IDENTIFIERS.has(token) || (token === ")" && !endsFunctionName);
+  }
+
+  return result + source.slice(end);
+}
+
 function compileExpression(source: string) {
-  const expression = parser.parse(source);
+  const expression = parser.parse(insertMultiplication(source));
 
   function evaluate(x: number, y: number) {
     const value = expression.evaluate({

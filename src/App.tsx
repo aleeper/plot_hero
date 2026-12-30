@@ -871,6 +871,7 @@ export default function App() {
         <Modal title="How to Play" onClose={closeHowToPlay}>
           <div className="mt-3 grid gap-3 text-sm">
             <p>Enter an explicit equation solved for <var>x</var> or <var>y</var>, or an implicit equation using both. Press <strong>Plot</strong> to draw it.</p>
+            <p>For multiplication, <code>3x</code> and <code>3(x + 1)</code> work like <code>3*x</code> and <code>3*(x + 1)</code>. Use parentheses to group a denominator, as in <code>1/(2x)</code>.</p>
             <p>Aim to clear the board. The more globs you hit with one shot, the more points you earn.</p>
             <p>Press <kbd className="font-semibold">↑ Up Arrow</kbd> in the equation box to bring back your last plotted equation.</p>
             <div className="grid gap-2">
