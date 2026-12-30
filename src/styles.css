@@ -104,8 +104,19 @@
     height: var(--game-viewport-height, 100dvh);
   }
 
+  .modal-frame--anchored[open] {
+    align-items: end;
+    justify-items: start;
+    padding-left: var(--anchor-left, 0px);
+    padding-bottom: calc(var(--anchor-bottom, 0px) + 0.375rem);
+  }
+
   dialog::backdrop {
     background: #02050bcc;
+  }
+
+  .modal-frame--anchored::backdrop {
+    background: #02050b55;
   }
 
   .lesson-panel[open] {

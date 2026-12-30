@@ -114,7 +114,7 @@ export default function App() {
   const [lesson, setLesson] = useState(() => readLesson(window.location.search));
   const [showLessons, setShowLessons] = useState(Boolean(lesson));
   const [showSettings, setShowSettings] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [historyAnchor, setHistoryAnchor] = useState<HTMLButtonElement | null>(null);
   const [showHowToPlay, setShowHowToPlay] = useState(() => !hasSeenHowToPlay());
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot>({ fps: 0 });
@@ -697,7 +697,7 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className="grid grid-cols-[auto_6rem] items-center gap-1.5 sm:gap-2">
                     <h2 className="text-sm font-bold sm:text-base">Practice</h2>
                     <SelectField
                       label="Practice difficulty"
@@ -784,9 +784,22 @@ export default function App() {
           <form className="grid gap-1" onSubmit={handleSubmit}>
             {error ? <p className="max-h-12 overflow-auto px-1 text-sm text-danger" id="equation-error" role="alert">{error}</p> : null}
             <div className="equation-controls grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-1 sm:gap-2">
-              <IconButton label="How to Play" aria-haspopup="dialog" onClick={() => setShowHowToPlay(true)}>
-                <Icon name="help" className="size-[1.125rem]" />
-              </IconButton>
+              <div className="flex gap-1 sm:gap-2">
+                <IconButton label="How to Play" aria-haspopup="dialog" onClick={() => setShowHowToPlay(true)}>
+                  <Icon name="help" className="size-[1.125rem]" />
+                </IconButton>
+                <IconButton
+                  label="Turn History"
+                  aria-haspopup="dialog"
+                  aria-expanded={Boolean(historyAnchor)}
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    setHistoryAnchor(event.currentTarget);
+                  }}
+                >
+                  <Icon name="history" className="size-[1.125rem]" />
+                </IconButton>
+              </div>
               <input
                 className="field min-h-(--control-size) w-full min-w-0 px-2 font-mono text-base sm:px-3"
                 id="equation-input"
@@ -823,9 +836,6 @@ export default function App() {
                     </span>
                   </span>
                 ) : null}
-                <IconButton label="Turn History" aria-haspopup="dialog" onClick={() => setShowHistory(true)}>
-                  <Icon name="history" className="size-[1.125rem]" />
-                </IconButton>
                 <IconButton
                   label="Remove old graphs"
                   onClick={handleRemoveOldGraphs}
@@ -848,22 +858,36 @@ export default function App() {
         }}
         onClose={() => toggleLessons(false)}
       />
-      {showHistory ? (
-        <Modal title="Turn History" onClose={() => setShowHistory(false)} sheet>
+      {historyAnchor ? (
+        <Modal title="Turn History" onClose={() => setHistoryAnchor(null)} anchor={historyAnchor}>
           {game.turns.length === 0 ? (
             <p className="mt-3 text-sm text-muted">No equations submitted yet.</p>
           ) : (
-            <ol className="mt-3 grid gap-1.5" reversed>
-              {game.turns.slice().reverse().map((turn, index) => (
-                <li className="grid gap-0.5 rounded-lg border border-line bg-surface px-3 py-2 wrap-anywhere" key={game.turns.length - index}>
-                  <small className="text-muted">
-                    Turn {game.turns.length - index} · Hits {index === 0 && activeAnimation ? explodedIds.size : turn.targetHits}
-                    {" · "}Points {index === 0 && activeAnimation ? liveShotScore : turn.shotScore}
-                  </small>
-                  <strong className="font-mono text-sm">{turn.equation}</strong>
-                </li>
-              ))}
-            </ol>
+            <>
+              <p className="mt-3 text-sm text-muted">Use ↑ and ↓ arrow keys in the equation box to navigate through your history, or select an equation from the list below.</p>
+              <ol className="mt-2 grid gap-1.5" reversed>
+                {game.turns.slice().reverse().map((turn, index) => (
+                  <li key={game.turns.length - index}>
+                    <button
+                      type="button"
+                      className="grid w-full cursor-pointer gap-0.5 rounded-lg border border-line bg-surface px-3 py-2 text-left wrap-anywhere hover:border-accent/45 hover:bg-raised"
+                      onClick={() => {
+                        handleEquationInputChange(turn.equation);
+                        setError("");
+                        setHistoryAnchor(null);
+                        focusEquationInputAtEnd(true);
+                      }}
+                    >
+                      <small className="text-muted">
+                        Turn {game.turns.length - index} · Hits {index === 0 && activeAnimation ? explodedIds.size : turn.targetHits}
+                        {" · "}Points {index === 0 && activeAnimation ? liveShotScore : turn.shotScore}
+                      </small>
+                      <strong className="font-mono text-sm">{turn.equation}</strong>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
         </Modal>
       ) : null}
@@ -871,8 +895,8 @@ export default function App() {
         <Modal title="How to Play" onClose={closeHowToPlay}>
           <div className="mt-3 grid gap-3 text-sm">
             <p>Enter an explicit equation solved for <var>x</var> or <var>y</var>, or an implicit equation using both. Press <strong>Plot</strong> to draw it.</p>
-            <p>For multiplication, <code>3x</code> and <code>3(x + 1)</code> work like <code>3*x</code> and <code>3*(x + 1)</code>. Use parentheses to group a denominator, as in <code>1/(2x)</code>.</p>
-            <p>Aim to clear the board. The more globs you hit with one shot, the more points you earn.</p>
+            <p>Aim to clear the board! The more globs you hit with one shot, the more points you earn. 🚀</p>
+            <p>Implicit operators are supported, like <code>3x</code> for <code>3*x</code>. Use parentheses to group a denominator, as in <code>1/(2x)</code>.</p>
             <p>Press <kbd className="font-semibold">↑ Up Arrow</kbd> in the equation box to bring back your last plotted equation.</p>
             <div className="grid gap-2">
               <p className="text-muted">Choose an example to put it in the equation box.</p>

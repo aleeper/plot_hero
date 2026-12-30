@@ -1,11 +1,11 @@
 import { DialogHeader } from "./DialogHeader";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
-export function Modal({ title, onClose, children, sheet = false }: {
+export function Modal({ title, onClose, children, anchor }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  sheet?: boolean;
+  anchor?: HTMLElement;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -16,13 +16,31 @@ export function Modal({ title, onClose, children, sheet = false }: {
       return;
     }
     dialog.showModal();
-    return () => dialog.close();
-  }, []);
+
+    let resizeObserver: ResizeObserver | undefined;
+    if (anchor) {
+      const positionPanel = () => {
+        const frame = dialog.getBoundingClientRect();
+        const trigger = anchor.getBoundingClientRect();
+        dialog.style.setProperty("--anchor-left", `${trigger.left - frame.left}px`);
+        dialog.style.setProperty("--anchor-bottom", `${frame.bottom - trigger.top}px`);
+      };
+
+      positionPanel();
+      resizeObserver = new ResizeObserver(positionPanel);
+      resizeObserver.observe(dialog, { box: "border-box" });
+    }
+
+    return () => {
+      resizeObserver?.disconnect();
+      dialog.close();
+    };
+  }, [anchor]);
 
   return (
     <dialog
       ref={dialogRef}
-      className={`modal-frame ${sheet ? "open:items-end" : ""}`}
+      className={anchor ? "modal-frame modal-frame--anchored" : "modal-frame"}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
