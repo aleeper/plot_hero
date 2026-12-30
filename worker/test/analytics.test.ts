@@ -13,6 +13,7 @@ import {
   subscribeToUsageStatsPreference,
 } from "../../src/game/analytics.ts";
 import { EQUATION_FAMILY_BATCH_SIZE } from "../../src/game/analytics-contract.ts";
+import { previousUtcDay, utcDay } from "../../src/game/daily-challenge.ts";
 import { estimateScorePercentile } from "../../src/game/score.ts";
 import { localScoreStore } from "../../src/game/storage.ts";
 import worker from "../src/index.ts";
@@ -658,4 +659,30 @@ test("aggregate daily starts, finishes and result copies independently of free p
   assert.equal((await worker.fetch(
     new Request(new URL("/daily-challenge-counts", ENDPOINT)), env,
   )).status, 404);
+});
+
+test("publish only yesterday's Daily totals after enough reported starts", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-01T01:00:00Z") });
+  const { env, db } = fixture();
+  const today = utcDay();
+  const yesterday = previousUtcDay(today);
+  const earlier = previousUtcDay(yesterday);
+  const insert = db.prepare("INSERT INTO daily_challenge_counts VALUES (?, ?, ?, ?, ?)");
+  insert.run(today, 50, 1, 0, 0);
+  insert.run(yesterday, 19, 5, 4, 3);
+  insert.run(earlier, 50, 2, 0, 0);
+  const read = (day: string, options?: RequestInit) => worker.fetch(
+    new Request(new URL(`/daily-summary/${day}`, ENDPOINT), options), env,
+  );
+
+  assert.deepEqual(await (await read(yesterday)).json(), {});
+  db.prepare("UPDATE daily_challenge_counts SET starts = 20 WHERE puzzle = ?").run(yesterday);
+  const response = await read(yesterday);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await response.json(), { starts: 20, wins: 5 });
+  assert.equal((await read(yesterday, { method: "POST" })).status, 405);
+  assert.equal((await read(today)).status, 404);
+  assert.equal((await read(earlier)).status, 404);
+  assert.equal((await read(`${yesterday}?anything=1`)).status, 404);
 });

@@ -3,12 +3,13 @@ import {
   TARGET_MILESTONES, type AnalyticsEvent, type EquationFamilyCounts, type Milestone,
 } from "../../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../../src/game/config.ts";
-import { DAILY_MODE_ID, isDailyDay } from "../../src/game/daily-challenge.ts";
+import { DAILY_MODE_ID, isDailyDay, previousUtcDay, utcDay } from "../../src/game/daily-challenge.ts";
 import { MIN_PERCENTILE_WINS, scoreBucket, scoreForHitCount } from "../../src/game/score.ts";
 import { themes } from "../../src/themes.ts";
 
 const MAX_BODY_BYTES = 256;
 const PUBLIC_CACHE_SECONDS = 300;
+const MIN_DAILY_SUMMARY_STARTS = 20;
 const US_STATE_CODES = new Set(
   ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO " +
     "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split(" "),
@@ -227,7 +228,13 @@ async function publicStats(method: string, db: Env["ANALYTICS_DB"], pathname: st
 
   try {
     let data;
-    if (puzzle) {
+    if (puzzle && pathname.startsWith("/daily-summary/")) {
+      const { success, results } = await db.prepare(`
+        SELECT starts, wins FROM daily_challenge_counts WHERE puzzle = ? AND starts >= ?
+      `).bind(puzzle, MIN_DAILY_SUMMARY_STARTS).all<{ starts: number; wins: number }>();
+      if (!success) return new Response(null, { status: 503, headers });
+      return Response.json(results[0] ?? {}, { headers });
+    } else if (puzzle) {
       const { success, results } = await db.prepare(`
         SELECT bucket, count
         FROM daily_score_histograms
@@ -299,9 +306,11 @@ export default {
     const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
     const respond = (status: number) => new Response(null, { status, headers });
 
-    const puzzle = pathname.match(/^\/daily-score-histogram\/(\d{4}-\d{2}-\d{2})$/)?.[1];
-    if (!search && (pathname === "/stats" || pathname === "/score-histograms" || isDailyDay(puzzle))) {
-      return publicStats(request.method, env.ANALYTICS_DB, pathname, puzzle);
+    const histogramDay = pathname.match(/^\/daily-score-histogram\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    const summaryDay = pathname.match(/^\/daily-summary\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    const isYesterdaySummary = summaryDay !== undefined && summaryDay === previousUtcDay(utcDay()) && isDailyDay(summaryDay);
+    if (!search && (pathname === "/stats" || pathname === "/score-histograms" || isDailyDay(histogramDay) || isYesterdaySummary)) {
+      return publicStats(request.method, env.ANALYTICS_DB, pathname, isYesterdaySummary ? summaryDay : histogramDay);
     }
 
     if (pathname !== "/events" || search) {

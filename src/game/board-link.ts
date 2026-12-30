@@ -26,11 +26,19 @@ export function createBoardLink(pageUrl: string, modeId: string, seed: number) {
   return url.href;
 }
 
+export function createPracticeLink(pageUrl: string) {
+  const url = new URL(pageUrl);
+  url.search = "?play=practice";
+  url.hash = "";
+  return url.href;
+}
+
 export function clearBoardLink() {
   const url = new URL(window.location.href);
   if (url.searchParams.has("mode") || url.searchParams.has("seed")) {
     url.searchParams.delete("mode");
     url.searchParams.delete("seed");
+    url.searchParams.set("play", "practice");
     window.history.replaceState(window.history.state, "", url);
   }
 }

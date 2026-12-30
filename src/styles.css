@@ -30,8 +30,8 @@ h1 {
   text-shadow: 2px 3px var(--action), 4px 5px var(--ink);
 }
 
-h1 span, .top-bar strong {
-  color: var(--accent) !important;
+h1 span {
+  color: var(--accent);
 }
 
 button[type="submit"] {
@@ -51,8 +51,6 @@ button[type="submit"]:hover:not(:disabled) {
 
 body {
   margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
   overflow: hidden;
 }
 
@@ -92,50 +90,227 @@ select {
   padding: 0.8rem 0.9rem;
 }
 
-#root {
+.app-shell {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-start: var(--game-viewport-top, 0px);
   height: 100vh;
+  height: var(--game-viewport-height, 100dvh);
+  padding: clamp(0.35rem, 1.4vw, 0.85rem);
+  --control-size: 2.5rem;
 }
 
-.app-layout {
-  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 0.9fr);
+.app-root {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(0.25rem, 1vw, 0.7rem);
+  width: min(100%, 49rem);
+  height: 100%;
+  margin-inline: auto;
 }
 
-.app-shell,
-.app-root,
-.app-main,
-.left-column,
-.sidebar {
+.top-bar {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.top-bar__row,
+.game-status,
+.game-context,
+.game-context__actions,
+.top-bar__actions,
+.game-metrics,
+.equation-toolbar,
+.equation-actions,
+.equation-label,
+.undo-control {
+  display: flex;
+  align-items: center;
+}
+
+.top-bar__row,
+.game-status,
+.equation-toolbar {
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+}
+
+.top-bar__row,
+.game-context,
+.equation-toolbar {
+  flex-wrap: wrap;
+}
+
+.top-bar h1 {
+  font-size: clamp(1.25rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  white-space: nowrap;
+  margin: 0 0.2rem;
+}
+
+.top-bar__actions,
+.game-context__actions,
+.equation-actions,
+.equation-label {
+  gap: 0.25rem;
+}
+
+.game-context,
+.game-context__actions {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.game-context {
+  gap: 0.2rem 0.55rem;
+}
+
+.game-context h2 {
+  font-size: 0.95rem;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.game-context time,
+.game-context small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.top-bar button,
+.equation-toolbar button {
+  padding: 0.25rem 0.65rem;
+  min-height: var(--control-size);
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+
+.top-bar .game-context button {
+  min-height: 2rem;
+  padding-inline: 0.55rem;
+  font-size: 0.8rem;
+}
+
+.icon-button,
+.top-bar .icon-button,
+.equation-toolbar .icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  width: var(--control-size);
+}
+
+.game-metrics {
+  flex: none;
+  gap: 0.85rem;
+  margin: 0;
+  text-align: center;
+}
+
+.game-metrics dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.game-metrics dd {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.board-stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
   min-height: 0;
   min-width: 0;
 }
 
-.app-root {
-  grid-template-rows: auto minmax(0, 1fr);
-  justify-items: center;
-}
-
-.top-bar {
-  align-content: start;
-}
-
-.top-bar__row {
-  min-height: 0;
-}
-
-.worldwide-games {
-  display: block;
-  margin-top: 0.2rem;
-  color: var(--muted);
-}
-
-.records-button {
-  display: grid;
-  gap: 0.1rem;
-  padding: 0.4rem 0.75rem;
-  border-radius: 14px;
+.board-panel {
+  position: relative;
+  width: min(100%, calc(100cqh * 840 / 680));
+  border: 1px solid var(--panel-border);
+  border-radius: clamp(0.5rem, 2vw, 1.25rem);
   background: var(--panel);
-  text-align: right;
+  overflow: hidden;
+}
+
+.diagnostics {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto auto;
+  z-index: 1;
+  display: grid;
+  padding: 0.35rem;
+  background: var(--ink);
+  border: 1px solid var(--panel-border);
+  border-radius: 0.5rem;
+  color: var(--accent);
+  pointer-events: none;
+}
+
+.equation-panel {
+  border: 1px solid var(--panel-border);
+  border-radius: 1rem;
+  background: var(--panel);
+  padding: clamp(0.25rem, 1.4vw, 0.6rem);
+}
+
+.equation-panel form {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.equation-toolbar {
   font-size: 0.9rem;
+}
+
+.undo-control {
+  gap: 0.25rem;
+  margin-inline-end: 0.2rem;
+}
+
+.undo-control small {
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.equation-error {
+  color: #ffd0d0;
+  margin: 0;
+  font-size: 0.88rem;
+  max-height: 3em;
+  overflow: auto;
+}
+
+.equation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+}
+
+.equation-row input,
+.equation-row button {
+  min-width: 0;
+  min-height: var(--control-size);
+  padding-block: 0.35rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .personal-records {
@@ -170,98 +345,98 @@ select {
   margin-top: 0.75rem;
 }
 
-.app-main {
-  grid-template-columns: minmax(0, 1fr) 272px;
-  align-items: stretch;
-  column-gap: 0.7rem;
-}
-
-.left-column {
-  grid-template-rows: minmax(0, 1fr) auto;
-  justify-items: stretch;
-}
-
-.right-column,
-.sidebar {
-  grid-template-rows: auto minmax(0, 1fr);
-  align-self: stretch;
-}
-
-.board-stage {
-  display: grid;
-  align-content: start;
-  min-height: 0;
-}
-
-.board-panel {
-  max-width: 100%;
-}
-
-.equation-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.board-frame {
-  isolation: isolate;
-}
-
 .win-overlay {
   position: absolute;
-  inset: 1rem;
+  inset: 0;
   display: grid;
   place-items: center;
+  min-height: 0;
   pointer-events: none;
 }
 
 .win-overlay__panel {
-  min-width: min(320px, calc(100% - 2rem));
-  padding: 1.4rem 1.8rem;
-  border-radius: 24px;
+  max-height: 100%;
+  width: max-content;
+  max-width: min(100%, 26rem);
+  padding: 0.6rem clamp(0.5rem, 3vw, 1.8rem);
+  border-radius: 1rem;
   border: 1px solid var(--panel-border);
   background: var(--ink);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
   text-align: center;
   display: grid;
   gap: 0.35rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
 }
 
 .win-overlay__panel strong {
-  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  font-size: clamp(1.2rem, 5vw, 2.4rem);
   color: var(--accent-strong);
 }
 
-.win-overlay__panel span {
-  font-size: 1.1rem;
-  color: white;
-}
-
-.daily-result {
-  pointer-events: auto;
-  padding-inline: clamp(0.5rem, 3vw, 1.8rem);
-}
-
-.history-panel,
 .history-list {
-  min-height: 0;
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.history-panel {
-  grid-template-rows: auto minmax(0, 1fr);
-  align-self: stretch;
+.history-list li {
+  display: grid;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
 }
 
-.history-list {
-  padding-right: 0.2rem;
-  align-content: start;
+.history-list small {
+  color: var(--muted);
+}
+
+.dialog-actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.dialog-actions a {
+  color: var(--accent-strong);
+}
+
+.stats-views {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+
+.stats-views [aria-pressed="true"] {
+  background: var(--action);
+  border-color: var(--accent);
+}
+
+.stats-section h3 {
+  margin: 0.8rem 0 0;
+  font-size: 1rem;
+}
+
+.stats-section time {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
 }
 
 .modal-frame[open] {
   position: fixed;
-  inset: 0;
+  inset: var(--game-viewport-top, 0px) 0 auto;
   display: grid;
   place-items: center;
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
-  height: 100%;
+  height: var(--game-viewport-height, 100dvh);
   max-width: none;
   max-height: none;
   margin: 0;
@@ -271,13 +446,18 @@ select {
   color: inherit;
 }
 
+.modal-frame--sheet[open] {
+  align-items: end;
+}
+
 .modal-frame::backdrop {
   background: rgba(3, 7, 5, 0.72);
 }
 
 .modal-panel {
-  max-height: 90vh;
+  max-height: 100%;
   overflow: auto;
+  overscroll-behavior: contain;
   width: min(420px, calc(100vw - 2rem));
   border-radius: 24px;
   border: 1px solid var(--panel-border);
@@ -302,75 +482,26 @@ select {
   padding: 0;
 }
 
-@media (max-width: 1320px) {
-  .app-layout {
-    grid-template-columns: 1fr !important;
-  }
-
-  .app-main {
-    grid-template-columns: 1fr !important;
-    min-height: auto !important;
-    align-items: start;
-  }
-
-  .top-bar,
-  .app-main {
-    width: min(100%, 1120px) !important;
-  }
-
-  .left-column {
-    justify-items: stretch;
-  }
-
-  .board-panel,
-  .equation-panel {
-    margin-left: auto !important;
-    margin-right: auto !important;
-  }
-
+@media (pointer: coarse) {
   .app-shell {
-    height: auto !important;
-    min-height: 100vh;
-  }
-
-  .app-root {
-    height: auto !important;
-    min-height: 100vh;
-    grid-template-rows: auto auto;
-  }
-
-  .left-column {
-    grid-template-rows: auto auto;
-    min-height: auto;
-  }
-
-  .right-column,
-  .sidebar {
-    grid-template-rows: auto auto;
-    min-height: auto;
-    align-self: auto;
-  }
-
-  .board-stage,
-  .board-frame,
-  .history-panel,
-  .history-list {
-    min-height: auto;
-  }
-
-  body {
-    overflow: auto;
-  }
-
-  #root {
-    height: auto;
-    min-height: 100vh;
+    --control-size: 2.75rem;
   }
 }
 
-@media (max-width: 720px) {
-  .equation-row {
-    grid-template-columns: 1fr;
+@media (max-width: 400px) {
+  .top-bar__actions button,
+  .equation-toolbar button {
+    padding-inline: 0.48rem;
+  }
+
+  .game-metrics {
+    gap: 0.55rem;
+  }
+}
+
+@media (max-height: 420px) and (orientation: landscape) {
+  .app-shell {
+    --control-size: 2rem;
   }
 }
 

@@ -19,12 +19,10 @@ export function CopyBoardLink({ modeId, seed }: { modeId: string; seed: number }
 
   return (
     <>
-      <div>
-        <button type="button" onClick={copyLink} style={{ width: "100%" }}>Copy board link</button>
-        <small role="status" style={{ display: "block", color: "var(--muted)", textAlign: "center" }}>
-          {copied ? "Board link copied." : ""}
-        </small>
-      </div>
+      <button type="button" onClick={copyLink}>
+        {copied ? "Link copied" : "Share board"}
+      </button>
+      <span className="visually-hidden" role="status">{copied ? "Board link copied." : ""}</span>
       {manualLink ? (
         <Modal title="Board link" onClose={() => setManualLink("")}>
           <label style={{ display: "grid", gap: "0.55rem", marginTop: "0.75rem" }}>

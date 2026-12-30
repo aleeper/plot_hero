@@ -8,6 +8,10 @@ export function utcDay(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
+export function previousUtcDay(day: string) {
+  return utcDay(new Date(Date.parse(day) - DAY_MS));
+}
+
 export function isDailyDay(day: unknown, today = utcDay()): day is string {
   if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) return false;
   const timestamp = Date.parse(day);

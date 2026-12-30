@@ -1,4 +1,4 @@
-import { DAILY_MODE_ID, DAILY_SHOT_LIMIT, dailySeed, isDailyDay } from "./daily-challenge";
+import { DAILY_MODE_ID, DAILY_SHOT_LIMIT, dailySeed, isDailyDay, previousUtcDay } from "./daily-challenge";
 import { applyShot, createGameState, remainingTargetCount } from "./engine";
 import type { GameState } from "./types";
 
@@ -9,6 +9,14 @@ const copiedResults = new Set<string>();
 export function readDailyLink(search: string) {
   const [day, ...extras] = new URLSearchParams(search).getAll("daily");
   return extras.length === 0 && isDailyDay(day) ? day : undefined;
+}
+
+export function readActiveDaily(search: string, today: string) {
+  const linkedDay = readDailyLink(search);
+  if (linkedDay) return linkedDay;
+  const params = new URLSearchParams(search);
+  if (params.has("mode") || params.has("seed") || params.get("play") === "practice") return;
+  return today;
 }
 
 export function createDailyLink(pageUrl: string, day: string) {
@@ -83,6 +91,20 @@ export function restoreDailyGame(day: string, shots = readDailyShots(day)) {
     }
   }
   return game;
+}
+
+export function readRecentDailyResults(today: string) {
+  const results = [];
+  for (let day = today, offset = 0; offset < 7 && isDailyDay(day, today); day = previousUtcDay(day), offset++) {
+    const shots = readDailyShots(day);
+    if (!shots.length) continue;
+    const game = restoreDailyGame(day, shots);
+    if (!game.shotCount) continue;
+    const remaining = remainingTargetCount(game);
+    const status = remaining === 0 ? "Cleared" : game.shotCount >= DAILY_SHOT_LIMIT ? "Out of shots" : "In progress";
+    results.push({ day, status, shotCount: game.shotCount, score: game.score });
+  }
+  return results;
 }
 
 export function dailyShotTiles(game: GameState) {

@@ -1,6 +1,7 @@
 import type { ScoreBucketCount } from "./score";
 
 export type ScoreHistograms = Partial<Record<string, ScoreBucketCount[]>>;
+export type DailySummary = { starts: number; wins: number };
 
 async function readPublicStats(endpoint: string | undefined, path: string, signal: AbortSignal) {
   if (!endpoint) return;
@@ -24,6 +25,11 @@ function isCount(value: unknown): value is number {
 export async function loadWorldwideGames(endpoint: string | undefined, signal: AbortSignal) {
   const data = await readPublicStats(endpoint, "/stats", signal);
   if (isCount(data?.gamesPlayed)) return data.gamesPlayed;
+}
+
+export async function loadDailySummary(endpoint: string | undefined, day: string, signal: AbortSignal) {
+  const data = await readPublicStats(endpoint, `/daily-summary/${day}`, signal);
+  if (isCount(data?.starts) && isCount(data.wins)) return { starts: data.starts, wins: data.wins };
 }
 
 export async function loadScoreHistograms(endpoint: string | undefined, signal: AbortSignal) {

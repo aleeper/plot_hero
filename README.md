@@ -36,10 +36,11 @@ npm run preview -- --host --base /plot_hero/
 
 ## Share a board
 
-Choose **Copy board link** to share the starting layout for the current Normal or
-Expert board. Opening the link or reloading it starts that board from the beginning.
-**New board** creates a fresh random board in the current mode. A link with missing
-or invalid board details opens a random Normal board.
+The homepage opens today's Daily Challenge. Choose **Practice** to play a random board.
+In Practice, **Share board** copies a link to the starting layout and difficulty.
+Opening or reloading the link starts that board from the beginning. **New board** creates
+a fresh random board in the current difficulty. A link with invalid practice board details
+opens a random Normal board.
 
 When testing on your local network, open the game through Vite's **Network** URL
 before copying a link so other devices can open it.

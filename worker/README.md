@@ -117,7 +117,8 @@ Use the same paths on the local emulator to verify the response bodies and cache
 For daily challenges, apply `0006_daily_score_histograms.sql` and
 `0007_daily_challenge_counts.sql` before deploying the Worker. The browser can run and share
 daily puzzles without the Worker. The updated Worker serves optional score comparisons at
-`GET /daily-score-histogram/YYYY-MM-DD`. Use the private HTML report to see starts, wins,
+`GET /daily-score-histogram/YYYY-MM-DD` and yesterday's approximate starts and clears at
+`GET /daily-summary/YYYY-MM-DD`, using the existing daily counts migration. Use the private HTML report to see starts, wins,
 shot-limit finishes, estimated unfinished runs, and result copies by puzzle.
 
 ## View a local report
@@ -159,8 +160,9 @@ The Worker has invocation logs, traces, Issues and Logpush disabled and emits no
 Check those settings on the deployed Worker and leave account log exports for this Worker off.
 Cloudflare still processes network information to serve requests and derive country. D1 holds
 aggregate rows only, with no expiry. Its built-in time-travel recovery can retain past aggregate
-states for seven days on Free. The public read endpoints expose only the worldwide start total
-and worldwide score bucket counts by mode. See
+states for seven days on Free. The public read endpoints expose the worldwide Practice start total,
+worldwide score bucket counts by mode and Daily puzzle, and yesterday's Daily starts and clears.
+See
 [Workers observability settings](https://developers.cloudflare.com/workers/wrangler/configuration/#observability)
 and [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/).
 

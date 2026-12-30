@@ -1,7 +1,8 @@
 import { Modal } from "./components/Modal";
 import { SelectField } from "./components/SelectField";
+import { Stats } from "./components/Stats";
 import { themes, loadTheme, saveTheme } from "./themes";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import { CopyBoardLink } from "./components/CopyBoardLink";
 import { CopyDailyResult } from "./components/CopyDailyResult";
@@ -14,12 +15,12 @@ import {
   sendAnalyticsEvent,
   subscribeToUsageStatsPreference,
 } from "./game/analytics";
-import { clearBoardLink, readBoardLink } from "./game/board-link";
+import { clearBoardLink, createPracticeLink, readBoardLink } from "./game/board-link";
 import { nextSeed } from "./game/board";
 import { MODE_CONFIGS } from "./game/config";
 import { DAILY_SHOT_LIMIT, utcDay } from "./game/daily-challenge";
 import {
-  createDailyLink, dailyResultText, dailyRunKey, dailyShotTiles, readDailyLink, readDailyShots,
+  createDailyLink, dailyResultText, dailyRunKey, dailyShotTiles, readActiveDaily, readDailyShots,
   recordFirstDailyCopy, restoreDailyGame, saveDailyShots, withDailyRunLock,
 } from "./game/daily-run";
 import {
@@ -31,7 +32,7 @@ import {
   restartGame,
   undoLastShot,
 } from "./game/engine";
-import { loadDailyHistogram, loadScoreHistograms, loadWorldwideGames, type ScoreHistograms } from "./game/public-stats";
+import { loadDailyHistogram, loadScoreHistograms, type ScoreHistograms } from "./game/public-stats";
 import { estimateScorePercentile, scoreBucket, scoreForHitCount } from "./game/score";
 import { localScoreStore } from "./game/storage";
 import type { Blob, DestroyedMarker, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
@@ -71,8 +72,9 @@ const recordPageVisit = createPageVisit();
 const EQUATION_FAMILY_FLUSH_MS = 30_000;
 
 export default function App() {
-  const [dailyDay, setDailyDay] = useState(() => readDailyLink(window.location.search));
   const [today, setToday] = useState(() => utcDay());
+  const [dailyDay, setDailyDay] = useState(() => readActiveDaily(window.location.search, today));
+  const activeDailyDay = useRef(dailyDay);
   const [dailyGame, setDailyGame] = useState(() => dailyDay ? restoreDailyGame(dailyDay) : undefined);
   const [dailyPercentile, setDailyPercentile] = useState<number>();
   const practiceLink = useRef<string>();
@@ -80,6 +82,7 @@ export default function App() {
     const board = readBoardLink(window.location.search);
     return createGameState(board?.modeId, board?.seed);
   });
+  const [practiceUndos, setPracticeUndos] = useState(0);
   const game = dailyGame ?? practiceGame;
   const setGame = dailyGame ? setDailyGame : setPracticeGame;
   const [equationInput, setEquationInput] = useState("");
@@ -93,15 +96,18 @@ export default function App() {
   const [activeAnimation, setActiveAnimation] = useState<ActiveAnimation | null>(null);
   const [progressDistance, setProgressDistance] = useState<number | null>(null);
   const [bestScores, setBestScores] = useState(localScoreStore.loadBestScores);
-  const [showRecords, setShowRecords] = useState(false);
-  const [worldwideGames, setWorldwideGames] = useState<number>();
+  const [showStats, setShowStats] = useState(false);
   const [histograms, setHistograms] = useState<ScoreHistograms>();
   const [theme, setTheme] = useState(loadTheme);
   const [showSettings, setShowSettings] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [showGraphActions, setShowGraphActions] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [showEquationHelp, setShowEquationHelp] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot>({ fps: 0 });
   const equationInputRef = useRef<HTMLInputElement | null>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const boardAnalytics = useRef(createBoardAnalytics());
   const [usageStatsEnabled, setUsageStatsEnabled] = useState(loadUsageStatsPreference);
 
@@ -131,12 +137,29 @@ export default function App() {
       return merged;
     });
   }), []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadWorldwideGames(ANALYTICS_ENDPOINT, controller.signal).then((count) => {
-      if (!controller.signal.aborted) setWorldwideGames(count);
-    });
-    return () => controller.abort();
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const shell = shellRef.current;
+    if (!viewport || !shell) return;
+
+    function fitViewport() {
+      if (!shell || !viewport) return;
+      if (viewport.scale === 1) {
+        shell.style.setProperty("--game-viewport-height", `${viewport.height}px`);
+        shell.style.setProperty("--game-viewport-top", `${viewport.offsetTop}px`);
+      } else {
+        shell.style.removeProperty("--game-viewport-height");
+        shell.style.removeProperty("--game-viewport-top");
+      }
+    }
+
+    fitViewport();
+    viewport.addEventListener("resize", fitViewport);
+    viewport.addEventListener("scroll", fitViewport);
+    return () => {
+      viewport.removeEventListener("resize", fitViewport);
+      viewport.removeEventListener("scroll", fitViewport);
+    };
   }, []);
   useEffect(() => {
     if (!reportingEnabled) return;
@@ -165,13 +188,13 @@ export default function App() {
   const showDailyResult = Boolean(dailyDay && gameOver && !activeAnimation);
   const showPracticeWin = showWin && !dailyDay;
   useEffect(() => {
-    if (!showRecords && !showPracticeWin) return;
+    if (!showStats && !showPracticeWin) return;
     const controller = new AbortController();
     void loadScoreHistograms(ANALYTICS_ENDPOINT, controller.signal).then((data) => {
       if (data && !controller.signal.aborted) setHistograms(data);
     });
     return () => controller.abort();
-  }, [showRecords, showPracticeWin]);
+  }, [showStats, showPracticeWin]);
 
   useEffect(() => {
     function refreshToday() {
@@ -215,10 +238,6 @@ export default function App() {
   }
 
   const winPercentile = showPracticeWin ? percentileFor(game.score, game.modeId) : undefined;
-  const boardAspectRatio =
-    (game.bounds.xMax - game.bounds.xMin) / (game.bounds.yMax - game.bounds.yMin);
-  const boardWidthStyle = `min(100%, calc((100vh - 15rem) * ${boardAspectRatio}))`;
-  const contentWidthStyle = `min(100%, calc(((100vh - 15rem) * ${boardAspectRatio}) + 272px + 0.7rem))`;
 
   useEffect(() => {
     if (!activeAnimation) {
@@ -329,7 +348,6 @@ export default function App() {
   );
   const liveShotScore = scoreForHitCount(explodedIds.size);
   const displayScore = activeAnimation ? activeAnimation.sourceScore + liveShotScore : game.score;
-  const displayBestScore = activeAnimation ? activeAnimation.sourceBestScore : bestScores[game.modeId];
   const displayBlobs = activeAnimation
     ? activeAnimation.sourceBlobs.filter((blob) => !explodedIds.has(blob.id))
     : game.blobs;
@@ -349,14 +367,15 @@ export default function App() {
     : game.destroyedMarkers;
   const displaySegments = activeAnimation?.segments ?? [];
 
-  function focusEquationInputAtEnd() {
+  function focusEquationInputAtEnd(allowTouchKeyboard = false) {
+    if (!allowTouchKeyboard && window.matchMedia("(pointer: coarse)").matches) return;
     window.setTimeout(() => {
       const input = equationInputRef.current;
       if (!input || document.querySelector("dialog[open]")) {
         return;
       }
 
-      input.focus();
+      input.focus({ preventScroll: true });
       const length = input.value.length;
       input.setSelectionRange(length, length);
     }, 0);
@@ -413,7 +432,7 @@ export default function App() {
     const day = dailyDay;
     if (day) {
       withDailyRunLock(day, () => {
-        if (readDailyLink(window.location.search) === day) plotEquation(equation, day);
+        if (activeDailyDay.current === day) plotEquation(equation, day);
       });
     } else {
       plotEquation(equation, day);
@@ -512,14 +531,16 @@ export default function App() {
     flushEquationFamilies();
     const pageUrl = window.location.href;
     if (day) {
-      window.history.replaceState(window.history.state, "", createDailyLink(pageUrl, day));
+      const homepage = new URL(pageUrl);
+      homepage.search = "";
+      homepage.hash = "";
+      window.history.replaceState(window.history.state, "", homepage);
     } else if (practiceLink.current) {
       window.history.replaceState(window.history.state, "", practiceLink.current);
     } else {
-      const url = new URL(pageUrl);
-      url.searchParams.delete("daily");
-      window.history.replaceState(window.history.state, "", url);
+      window.history.replaceState(window.history.state, "", createPracticeLink(pageUrl));
     }
+    activeDailyDay.current = day;
     setDailyDay(day);
     setDailyGame(day ? restoreDailyGame(day) : undefined);
     setEquationInput("");
@@ -547,6 +568,7 @@ export default function App() {
     flushEquationFamilies();
     clearBoardLink();
     setGame(changeMode(nextModeId));
+    setPracticeUndos(0);
     boardAnalytics.current = createBoardAnalytics();
     if (reportingEnabled) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { type: "mode_change", mode: nextModeId });
@@ -559,11 +581,12 @@ export default function App() {
   }
 
   function handleUndo() {
-    if (activeAnimation || dailyDay) {
+    if (activeAnimation || dailyDay || !practiceGame.history.length) {
       return;
     }
 
     setPracticeGame((current) => undoLastShot(current));
+    setPracticeUndos((count) => count + 1);
     resetEquationHistoryNavigation();
     setError("");
   }
@@ -573,6 +596,7 @@ export default function App() {
     flushEquationFamilies();
     clearBoardLink();
     setGame(restartGame(game.modeId, nextSeed(game.seed)));
+    setPracticeUndos(0);
     boardAnalytics.current = createBoardAnalytics();
     if (reset) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, reset);
@@ -594,419 +618,241 @@ export default function App() {
   return (
     <div
       className="app-shell"
+      ref={shellRef}
       style={{
-        height: "100vh", padding: "0.85rem 1rem 1rem",
         "--sky": theme.sky, "--ink": theme.ink,
         "--accent": theme.accent, "--action": theme.action,
       } as React.CSSProperties}
     >
-      <div
-        className="app-root"
-        style={{
-          width: "100%",
-          margin: "0 auto",
-          display: "grid",
-          gap: "0.9rem",
-          height: "100%",
-          minHeight: 0,
-        }}
-      >
-        <header
-          className="top-bar"
-          style={{
-            display: "grid",
-            alignItems: "start",
-            width: contentWidthStyle,
-            maxWidth: "100%",
-            margin: "0 auto",
-          }}
-        >
-          <div
-            className="top-bar__row"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "1rem",
-            }}
-          >
-            <div>
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: "clamp(2rem, 5vw, 3.5rem)",
-                  letterSpacing: "0.03em",
-                  color: "var(--accent-strong)",
-                }}
+      <main className="app-root">
+        <header className="top-bar">
+          <div className="top-bar__row">
+            <h1>Plot <span>Hero</span></h1>
+            <nav className="top-bar__actions" aria-label="Game navigation">
+              {dailyDay ? (
+                <button type="button" onClick={() => openDaily(undefined)} disabled={Boolean(activeAnimation)}>
+                  Practice
+                </button>
+              ) : (
+                <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>
+                  Daily Challenge
+                </button>
+              )}
+              <button type="button" aria-haspopup="dialog" onClick={() => setShowStats(true)}>Stats</button>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="Menu"
+                aria-haspopup="dialog"
+                onClick={() => setShowMenu(true)}
               >
-                Plot <span>Hero</span>
-              </h1>
-              {worldwideGames !== undefined ? (
-                <small className="worldwide-games" title="Approximate total from reported board starts">
-                  {worldwideGames.toLocaleString()} games played worldwide
-                </small>
-              ) : null}
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+            </nav>
+          </div>
+          <div className="game-status">
+            <div className="game-context">
+              <h2>{dailyDay ? "Daily Challenge" : `Practice · ${mode.label}`}</h2>
+              {dailyDay ? (
+                <div className="game-context__actions">
+                  <time dateTime={dailyDay}>{dailyDay}</time>
+                  <small>Clear the board in {DAILY_SHOT_LIMIT} shots.</small>
+                  {dailyDay !== today ? (
+                    <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>Today’s challenge</button>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="game-context__actions">
+                  <button type="button" onClick={handleRestart}>New board</button>
+                  <CopyBoardLink key={`${game.modeId}:${game.seed}`} modeId={game.modeId} seed={game.seed} />
+                </div>
+              )}
             </div>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                justifyContent: "flex-end",
-                gap: "0.9rem",
-              }}
-            >
-              <div style={{ display: "grid", gap: "0.15rem", textAlign: "right", minWidth: 105 }}>
-                <strong style={{ fontSize: "1.45rem", color: "var(--accent-strong)" }}>
-                  {displayScore}
-                </strong>
-                <span style={{ color: "var(--muted)" }}>Score</span>
+            <dl className="game-metrics">
+              <div>
+                <dt>Score</dt>
+                <dd>{displayScore}</dd>
               </div>
-              <div style={{ display: "grid", gap: "0.15rem", textAlign: "right", minWidth: 95 }}>
-                <strong style={{ fontSize: "1.45rem", color: "var(--accent-strong)" }}>
-                  {dailyDay ? `${game.shotCount}/${DAILY_SHOT_LIMIT}` : game.shotCount}
-                </strong>
-                <span style={{ color: "var(--muted)" }}>Shots</span>
+              <div>
+                <dt>Shots</dt>
+                <dd>{dailyDay ? `${game.shotCount}/${DAILY_SHOT_LIMIT}` : game.shotCount}</dd>
               </div>
-              {!dailyDay ? <button className="records-button" type="button" aria-haspopup="dialog" onClick={() => setShowRecords(true)}>
-                <strong style={{ fontSize: "1rem", color: "var(--accent-strong)" }}>
-                  {displayBestScore ?? "—"}
-                </strong>
-                <span style={{ color: "var(--muted)" }}>{mode.label} best · Records</span>
-              </button> : null}
-            </div>
+            </dl>
           </div>
         </header>
 
-        <section
-          className="app-layout app-main"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) 272px",
-            gap: "0.7rem",
-            alignItems: "start",
-            minHeight: 0,
-            width: contentWidthStyle,
-            maxWidth: "100%",
-            margin: "0 auto",
-          }}
-        >
-          <div className="left-column" style={{ display: "grid", gap: "0.8rem", minHeight: 0 }}>
-            <div
-              className="board-frame board-stage"
-              style={{ position: "relative", minHeight: 0 }}
-            >
-              <div
-                className="board-panel"
-                style={{
-                  position: "relative",
-                  background: "var(--panel)",
-                  border: "1px solid var(--panel-border)",
-                  borderRadius: 28,
-                  padding: "1rem",
-                  width: boardWidthStyle,
-                  maxWidth: "100%",
-                }}
-                >
-                <BoardCanvas
-                  theme={theme}
-                  bounds={game.bounds}
-                  blobs={displayBlobs}
-                  markers={displayMarkers}
-                  storedGraphs={displayStoredGraphs}
-                  activeSegments={displaySegments}
-                  activeProgressDistance={progressDistance}
-                  activeExplosionIds={activeExplosionIds}
-                />
-                {showDiagnostics ? (
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: "1.15rem",
-                      right: "1.15rem",
-                      zIndex: 2,
-                      minWidth: 118,
-                      pointerEvents: "none",
-                      borderRadius: 14,
-                      border: "1px solid var(--panel-border)",
-                      background: "var(--ink)",
-                      boxShadow: "0 10px 22px rgba(0, 0, 0, 0.22)",
-                      padding: "0.6rem 0.75rem",
-                      display: "grid",
-                      gap: "0.2rem",
-                    }}
-                  >
-                    <span style={{ color: "var(--muted)", fontSize: "0.78rem", letterSpacing: "0.06em" }}>
-                      DIAGNOSTICS
-                    </span>
-                    <strong style={{ color: "var(--accent-strong)", fontSize: "1.1rem" }}>
-                      {diagnostics.fps.toFixed(0)} FPS
-                    </strong>
-                    {activeAnimation ? (
-                      <span style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
-                        {displaySegments.length} segments
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
+        <div className="board-stage">
+          <div className="board-panel">
+            <BoardCanvas
+              theme={theme}
+              bounds={game.bounds}
+              blobs={displayBlobs}
+              markers={displayMarkers}
+              storedGraphs={displayStoredGraphs}
+              activeSegments={displaySegments}
+              activeProgressDistance={progressDistance}
+              activeExplosionIds={activeExplosionIds}
+            />
+            {showDiagnostics ? (
+              <div className="diagnostics">
+                <small>Diagnostics</small>
+                <strong>{diagnostics.fps.toFixed(0)} FPS</strong>
+                {activeAnimation ? <small>{displaySegments.length} segments</small> : null}
               </div>
-              {showPracticeWin || showDailyResult ? (
-                <div className="win-overlay">
-                  <div className={showDailyResult ? "win-overlay__panel daily-result" : "win-overlay__panel"}>
-                    <strong>{gameWon ? "You Win!" : "Out of Shots"}</strong>
-                    {dailyDay ? (
-                      <span>{mode.generation.targetCount - remainingTargets}/{mode.generation.targetCount} globs cleared · {game.score} points</span>
-                    ) : <span>Final Score: {game.score}</span>}
-                    {winPercentile !== undefined ? (
-                      <small>Estimated global percentile · {winPercentile}% in {mode.label}</small>
-                    ) : null}
-                    {dailyDay && dailyPercentile !== undefined ? (
-                      <small>Estimated score percentile for this puzzle · {dailyPercentile}%</small>
-                    ) : null}
-                    {dailyDay ? (
-                      <>
-                        <span role="img" aria-label={`Hits by shot: ${game.turns.map((turn) => turn.targetHits).join(", ")}`}>
-                          {dailyShotTiles(game)}
-                        </span>
-                        <small>⬜ Miss · 🟨 1 hit · 🟩 2 hits · 🟪 3+ hits</small>
-                        <CopyDailyResult
-                          key={dailyDay}
-                          result={dailyResultText(dailyDay, game, mode.generation.targetCount, createDailyLink(window.location.href, dailyDay))}
-                          onCopy={() => handleDailyResultCopy(dailyDay)}
-                        />
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            <section
-              className="equation-panel"
-              style={{
-                background: "var(--panel)",
-                border: "1px solid var(--panel-border)",
-                borderRadius: 24,
-                padding: "0.8rem 1rem",
-                width: boardWidthStyle,
-                maxWidth: "100%",
-              }}
-            >
-              <form onSubmit={handleSubmit}>
-                <div style={{ display: "grid", gap: "0.35rem" }}>
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0.75rem",
-                    }}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                      <label htmlFor="equation-input">Equation</label>
-                      <button
-                        type="button"
-                        aria-label="Show sample equations"
-                        aria-expanded={showEquationHelp}
-                        onClick={() => setShowEquationHelp((value) => !value)}
-                        style={{
-                          width: 28,
-                          height: 28,
-                          padding: 0,
-                          borderRadius: "50%",
-                          display: "inline-grid",
-                          placeItems: "center",
-                        }}
-                      >
-                        ?
-                      </button>
-                    </span>
-                    {error ? (
-                      <span
-                        style={{
-                          color: "#ffd0d0",
-                          fontSize: "0.95rem",
-                          textAlign: "right",
-                          flex: "1 1 auto",
-                        }}
-                      >
-                        {error}
-                      </span>
-                    ) : null}
-                  </span>
-                  <div
-                    className="equation-row"
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(0, 1fr) auto",
-                      gap: "0.7rem",
-                      alignItems: "center",
-                    }}
-                  >
-                    <input id="equation-input"
-                      ref={equationInputRef}
-                      value={equationInput}
-                      onChange={(event) => handleEquationInputChange(event.target.value)}
-                      onKeyDown={handleEquationHistoryKeyDown}
-                      placeholder={latestEquation}
-                      disabled={Boolean(activeAnimation) || gameOver}
-                    />
-                    <button type="submit" disabled={Boolean(activeAnimation) || gameOver}>
-                      Plot equation
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </section>
+            ) : null}
           </div>
-
-          <aside
-            className="sidebar right-column"
-            style={{
-              display: "grid",
-              gap: "0.8rem",
-              minHeight: 0,
-            }}
-          >
-            <section
-              style={{
-                background: "var(--panel)",
-                border: "1px solid var(--panel-border)",
-                borderRadius: 24,
-                padding: "1rem",
-                display: "grid",
-                gap: "0.85rem",
-              }}
-            >
-              <div
-                style={{
-                  display: "grid",
-                  gap: "0.8rem",
-                }}
-              >
-                <div style={{ display: "grid", gap: "0.35rem" }}>
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0.6rem",
-                    }}
-                  >
-                    <span style={{ color: "var(--accent-strong)", fontWeight: 600 }}>
-                      {dailyDay ? "Daily Challenge" : `Mode: ${mode.label}`}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Open settings"
-                      aria-expanded={showSettings}
-                      onClick={() => setShowSettings((value) => !value)}
-                      style={{
-                        minWidth: 28,
-                        minHeight: 28,
-                        padding: 0,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--accent-strong)",
-                        fontSize: "1.55rem",
-                        lineHeight: 1,
-                      }}
-                    >
-                      ⚙
-                    </button>
-                  </span>
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gap: "0.55rem" }}>
+          {showPracticeWin || showDailyResult ? (
+            <div className="win-overlay">
+              <div className="win-overlay__panel">
+                <strong>{gameWon ? "You Win!" : "Out of Shots"}</strong>
+                {dailyDay ? (
+                  <span>{mode.generation.targetCount - remainingTargets}/{mode.generation.targetCount} globs cleared · {game.score} points</span>
+                ) : (
+                  <>
+                    <span>{game.score} points</span>
+                    <small>{practiceUndos === 0 ? "Solved with no undos" : `${practiceUndos} ${practiceUndos === 1 ? "undo" : "undos"}`}</small>
+                  </>
+                )}
+                {winPercentile !== undefined ? (
+                  <small>Estimated global percentile · {winPercentile}% in {mode.label}</small>
+                ) : null}
+                {dailyDay && dailyPercentile !== undefined ? (
+                  <small>Estimated score percentile for this puzzle · {dailyPercentile}%</small>
+                ) : null}
                 {dailyDay ? (
                   <>
-                    <small style={{ color: "var(--muted)" }}>
-                      {dailyDay} · {DAILY_SHOT_LIMIT} shots to clear the board. Each plotted shot counts.
-                    </small>
-                    <button type="button" onClick={() => openDaily(undefined)} disabled={Boolean(activeAnimation)}>Free play</button>
-                  </>
-                ) : null}
-                {dailyDay !== today ? (
-                  <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>
-                    {dailyDay ? "Today's challenge" : "Daily Challenge"}
-                  </button>
-                ) : null}
-                {!dailyDay ? <button
-                  type="button"
-                  onClick={handleUndo}
-                  disabled={Boolean(activeAnimation) || game.history.length === 0}
-                >
-                  Undo
-                </button> : null}
-                <button
-                  type="button"
-                  onClick={handleRemoveOldGraphs}
-                  disabled={Boolean(activeAnimation) || game.storedGraphs.length === 0}
-                >
-                  Remove Old Graphs
-                </button>
-                {!dailyDay ? (
-                  <>
-                    <button type="button" onClick={handleRestart}>New board</button>
-                    <CopyBoardLink key={`${game.modeId}:${game.seed}`} modeId={game.modeId} seed={game.seed} />
+                    <span role="img" aria-label={`Hits by shot: ${game.turns.map((turn) => turn.targetHits).join(", ")}`}>
+                      {dailyShotTiles(game)}
+                    </span>
+                    <small>⬜ Miss · 🟨 1 hit · 🟩 2 hits · 🟪 3+ hits</small>
+                    <CopyDailyResult
+                      key={dailyDay}
+                      result={dailyResultText(dailyDay, game, mode.generation.targetCount, createDailyLink(window.location.href, dailyDay))}
+                      onCopy={() => handleDailyResultCopy(dailyDay)}
+                    />
                   </>
                 ) : null}
               </div>
-            </section>
+            </div>
+          ) : null}
+        </div>
 
-            <section
-              className="history-panel"
-              style={{
-                background: "var(--panel)",
-                border: "1px solid var(--panel-border)",
-                borderRadius: 24,
-                padding: "1rem",
-                display: "grid",
-                gap: "0.65rem",
-                minHeight: 0,
+        <section className="equation-panel" aria-label="Equation editor">
+          <form onSubmit={handleSubmit}>
+            <div className="equation-toolbar">
+              <span className="equation-label">
+                <label htmlFor="equation-input">Equation</label>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Show sample equations"
+                  aria-haspopup="dialog"
+                  onClick={() => setShowEquationHelp(true)}
+                >
+                  ?
+                </button>
+              </span>
+              <div className="equation-actions">
+                {!dailyDay ? (
+                  <span className="undo-control">
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label="Undo last shot"
+                      title="Undo last shot"
+                      onClick={handleUndo}
+                      disabled={Boolean(activeAnimation) || game.history.length === 0}
+                    >
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M8 4 4 8l4 4M4 8h9a6 6 0 0 1 0 12h-2" />
+                      </svg>
+                    </button>
+                    <small aria-live="polite">{practiceUndos} {practiceUndos === 1 ? "undo" : "undos"}</small>
+                  </span>
+                ) : null}
+                <button type="button" aria-haspopup="dialog" onClick={() => setShowHistory(true)}>History</button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Graph actions"
+                  aria-haspopup="dialog"
+                  onClick={() => setShowGraphActions(true)}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                    <circle cx="5" cy="12" r="1.5" />
+                    <circle cx="12" cy="12" r="1.5" />
+                    <circle cx="19" cy="12" r="1.5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            {error ? <p className="equation-error" role="alert">{error}</p> : null}
+            <div className="equation-row">
+              <input
+                id="equation-input"
+                ref={equationInputRef}
+                value={equationInput}
+                onChange={(event) => handleEquationInputChange(event.target.value)}
+                onKeyDown={handleEquationHistoryKeyDown}
+                placeholder={latestEquation}
+                disabled={Boolean(activeAnimation) || gameOver}
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="submit" disabled={Boolean(activeAnimation) || gameOver}>Plot</button>
+            </div>
+          </form>
+        </section>
+      </main>
+      {showMenu ? (
+        <Modal title="Menu" onClose={() => setShowMenu(false)}>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => {
+              setShowMenu(false);
+              setShowSettings(true);
+            }}>Settings</button>
+            <a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy notice</a>
+          </div>
+        </Modal>
+      ) : null}
+      {showGraphActions ? (
+        <Modal title="Graph actions" onClose={() => setShowGraphActions(false)} sheet>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              disabled={Boolean(activeAnimation) || game.storedGraphs.length === 0}
+              onClick={() => {
+                handleRemoveOldGraphs();
+                setShowGraphActions(false);
               }}
             >
-              <strong>Turn History</strong>
-              <div
-                className="history-list"
-                style={{ display: "grid", gap: "0.55rem", overflowY: "auto", minHeight: 0 }}
-              >
-                {game.turns.length === 0 ? (
-                  <span style={{ color: "var(--muted)" }}>No equations submitted yet.</span>
-                ) : (
-                  game.turns
-                    .slice()
-                    .reverse()
-                    .map((turn, index) => (
-                      <div
-                        key={`${turn.equation}-${index}`}
-                        style={{
-                          borderRadius: 18,
-                          border: "1px solid var(--panel-border)",
-                          padding: "0.8rem",
-                          background: "var(--ink)",
-                          display: "grid",
-                          gap: "0.2rem",
-                        }}
-                      >
-                        <span style={{ color: "var(--muted)" }}>
-                          Turn {game.turns.length - index} | Hits:{" "}
-                          {index === 0 && activeAnimation ? explodedIds.size : turn.targetHits} | Points:{" "}
-                          {index === 0 && activeAnimation ? liveShotScore : turn.shotScore}
-                        </span>
-                        <strong style={{ wordBreak: "break-word" }}>{turn.equation}</strong>
-                      </div>
-                    ))
-                )}
-              </div>
-            </section>
-          </aside>
-        </section>
-      </div>
+              Remove old graphs
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+      {showHistory ? (
+        <Modal title="Turn History" onClose={() => setShowHistory(false)} sheet>
+          {game.turns.length === 0 ? (
+            <p className="records-note">No equations submitted yet.</p>
+          ) : (
+            <ol className="history-list" reversed>
+              {game.turns.slice().reverse().map((turn, index) => (
+                <li key={game.turns.length - index}>
+                  <small>
+                    Turn {game.turns.length - index} · Hits {index === 0 && activeAnimation ? explodedIds.size : turn.targetHits}
+                    {" · "}Points {index === 0 && activeAnimation ? liveShotScore : turn.shotScore}
+                  </small>
+                  <strong>{turn.equation}</strong>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Modal>
+      ) : null}
       {showEquationHelp ? (
         <Modal title="Sample Equations" onClose={() => setShowEquationHelp(false)}>
           <div style={{ display: "grid", gap: "0.55rem", marginTop: "0.75rem" }}>
@@ -1017,7 +863,7 @@ export default function App() {
                 onClick={() => {
                   handleEquationInputChange(example);
                   setShowEquationHelp(false);
-                  focusEquationInputAtEnd();
+                  focusEquationInputAtEnd(true);
                 }}
                 disabled={Boolean(activeAnimation)}
                 style={{ justifyContent: "flex-start", textAlign: "left" }}
@@ -1028,31 +874,16 @@ export default function App() {
           </div>
         </Modal>
       ) : null}
-      {showRecords ? (
-        <Modal title="Personal Records" onClose={() => setShowRecords(false)}>
-          <dl className="personal-records">
-            {Object.values(MODE_CONFIGS).map(({ id, label }) => {
-              const score = id === game.modeId ? displayBestScore : bestScores[id];
-              const percentile = score === undefined ? undefined : percentileFor(score, id);
-              return (
-                <div key={id}>
-                  <dt>{label}</dt>
-                  <dd>
-                    <strong>{score ?? "No wins yet"}</strong>
-                    {percentile !== undefined ? (
-                      <small>Estimated global percentile · {percentile}%</small>
-                    ) : null}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-          {ANALYTICS_ENDPOINT ? (
-            <small className="records-note">
-              Global estimates compare reported winning scores in the same mode. They appear once enough wins have been reported.
-            </small>
-          ) : null}
-        </Modal>
+      {showStats ? (
+        <Stats
+          endpoint={ANALYTICS_ENDPOINT}
+          today={today}
+          bestScores={activeAnimation && !dailyDay
+            ? { ...bestScores, [game.modeId]: activeAnimation.sourceBestScore }
+            : bestScores}
+          percentileFor={percentileFor}
+          onClose={() => setShowStats(false)}
+        />
       ) : null}
       {showSettings ? (
         <Modal title="Settings" onClose={() => setShowSettings(false)}>

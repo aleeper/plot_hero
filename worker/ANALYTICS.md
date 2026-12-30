@@ -67,7 +67,7 @@ Worker logs, traces, and Issues are disabled. Aggregates have no expiry.
 
 ## Public statistics
 
-`GET /stats` returns only the all-time worldwide sum of reported board starts, including
+`GET /stats` returns only the all-time worldwide sum of reported Practice board starts, including
 starts from older clients. Migration `0005` seeds that total from historical starts, and database
 triggers update it as the daily counts change. `GET /score-histograms` returns worldwide counts by mode and
 five-point score bucket, with no date or location breakdown. A bucket index is the winning
@@ -76,11 +76,14 @@ in one D1 batch. Completions from clients without bucket reporting still count a
 Successful responses advertise a five-minute cache lifetime to browsers and
 [Cloudflare Workers Cache](https://developers.cloudflare.com/workers/cache/) in production.
 
-On a win and in Personal Records, the browser estimates percentiles from the number of
+On a Practice win and in Stats, the browser estimates percentiles from the number of
 reported wins in lower buckets plus half the wins in the same bucket, divided by the reported
 wins in that mode. Modes need at least 20 reported wins with buckets before their histograms
 are published. Estimates describe reported wins and can move as new wins are counted.
 Public reads are available with sharing turned off and carry no score or personal record.
+
+The Practice undo count resets on a new board or difficulty change. It stays in the current
+game session and is excluded from reporting and score calculations.
 
 ## How to read the counts
 
@@ -146,3 +149,8 @@ new counters from its rollout and leaves earlier winning score buckets available
 reported wins for that date. It follows the same cache timing, five-point buckets, and
 percentile calculation as the mode-wide histograms. Results are approximate. Clearing browser
 storage, switching browsers, and submitting unverified scores can affect the distribution.
+
+`GET /daily-summary/YYYY-MM-DD` accepts only yesterday's UTC puzzle date. It reads
+`daily_challenge_counts` and publishes only total reported starts and clears when a puzzle
+has at least 20 reported starts. An empty response object means the totals are unavailable.
+The summary is sent with `Cache-Control: no-store` so eligibility follows the current UTC day.
