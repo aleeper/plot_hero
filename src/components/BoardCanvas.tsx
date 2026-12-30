@@ -481,12 +481,7 @@ export function BoardCanvas({
       ref={canvasRef}
       width={backingSize.width}
       height={backingSize.height}
-      style={{
-        width: "100%",
-        height: "auto",
-        display: "block",
-        cursor: "crosshair",
-      }}
+      className="block h-auto w-full cursor-crosshair"
     />
   );
 }

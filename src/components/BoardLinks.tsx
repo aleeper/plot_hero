@@ -1,3 +1,5 @@
+import { Button } from "./Button";
+import { Icon } from "./Icon";
 import { useId, useState, type FormEvent } from "react";
 import { createBoardCode, createBoardLink, readBoardCode, type BoardDetails } from "../game/board-link";
 import { Modal } from "./Modal";
@@ -10,8 +12,8 @@ export function BoardLinks({ modeId, seed, onOpen }: BoardDetails & {
 
   return (
     <>
-      <button type="button" aria-haspopup="dialog" onClick={() => setDialog("share")}>Share board</button>
-      <button type="button" aria-haspopup="dialog" onClick={() => setDialog("open")}>Open board</button>
+      <Button variant="ghost" size="compact" className="max-sm:px-1 short-landscape:px-0.5" aria-haspopup="dialog" onClick={() => setDialog("share")}><Icon name="link" className="hidden size-4 sm:block short-landscape:hidden" /> Share board</Button>
+      <Button variant="ghost" size="compact" className="max-sm:px-1 short-landscape:px-0.5" aria-haspopup="dialog" onClick={() => setDialog("open")}><Icon name="folder" className="hidden size-4 sm:block short-landscape:hidden" /> Open board</Button>
       {dialog === "share" ? <ShareBoardDialog modeId={modeId} seed={seed} onClose={close} /> : null}
       {dialog === "open" ? (
         <OpenBoardDialog onClose={close} onOpen={(board) => {
@@ -39,19 +41,19 @@ function ShareBoardDialog({ modeId, seed, onClose }: BoardDetails & { onClose: (
 
   return (
     <Modal title="Share board" onClose={onClose}>
-      <div className="board-dialog">
+      <div className="mt-3 grid gap-3 text-sm">
         <p>Share the link or have players enter the code under <strong>Practice → Open board</strong>.</p>
-        <dl className="board-code">
-          <dt>Board code</dt>
-          <dd>{code}</dd>
+        <dl className="rounded-lg border border-line bg-surface px-3 py-2">
+          <dt className="text-xs text-muted">Board code</dt>
+          <dd className="font-mono text-xl font-bold wrap-anywhere text-accent">{code}</dd>
         </dl>
-        <label className="board-field">
+        <label className="grid gap-1.5 font-semibold">
           Board link
-          <textarea value={link} rows={2} readOnly onFocus={(event) => event.currentTarget.select()} />
+          <textarea className="field min-w-0 resize-y font-mono font-normal" value={link} rows={2} readOnly onFocus={(event) => event.currentTarget.select()} />
         </label>
-        <div className="board-dialog__actions">
-          <button type="button" onClick={copyLink}>Copy link</button>
-          <span role="status">{copyStatus}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={copyLink}>Copy link</Button>
+          <span className="text-muted" role="status">{copyStatus}</span>
         </div>
       </div>
     </Modal>
@@ -79,12 +81,12 @@ function OpenBoardDialog({ onClose, onOpen }: {
 
   return (
     <Modal title="Open board" onClose={onClose}>
-      <form className="board-dialog" onSubmit={submit}>
+      <form className="mt-3 grid gap-3 text-sm" onSubmit={submit}>
         <p>Enter the code shown in <strong>Share board</strong>.</p>
-        <label className="board-field">
+        <label className="grid gap-1.5 font-semibold">
           Board code
           <input
-            className="board-code-input"
+            className="field min-h-(--control-size) min-w-0 font-mono font-normal"
             name="code"
             placeholder="N-00000-01856"
             autoCapitalize="characters"
@@ -96,8 +98,8 @@ function OpenBoardDialog({ onClose, onOpen }: {
             onChange={() => setError("")}
           />
         </label>
-        {error ? <p id={errorId} className="board-error" role="alert">{error}</p> : null}
-        <button type="submit">Open board</button>
+        {error ? <p id={errorId} className="text-danger" role="alert">{error}</p> : null}
+        <Button variant="primary" type="submit" className="justify-self-start">Open board</Button>
       </form>
     </Modal>
   );

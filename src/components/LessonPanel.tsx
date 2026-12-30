@@ -1,3 +1,5 @@
+import { Button } from "./Button";
+import { DialogHeader } from "./DialogHeader";
 import { useId, useLayoutEffect, useRef } from "react";
 import { readBoardLink, type BoardDetails } from "../game/board-link";
 
@@ -82,16 +84,13 @@ export function LessonPanel({ open, lesson, practiceBoard, onSelect, onClose }: 
         }
       }}
     >
-      <div className="modal-header">
-        <strong id={titleId}>{lesson ? LESSONS[lesson] : "Lessons"}</strong>
-        <button type="button" aria-label="Close lessons" onClick={onClose}>×</button>
-      </div>
+      <DialogHeader title={lesson ? LESSONS[lesson] : "Lessons"} titleId={titleId} closeLabel="Close lessons" onClose={onClose} />
       {lesson ? (
-        <div className="lesson-reading">
-          <button ref={navigationRef} type="button" onClick={() => onSelect(undefined)}>All lessons</button>
+        <div className="grid grid-rows-[auto_minmax(0,1fr)] gap-2">
+          <Button ref={navigationRef} className="justify-self-start" onClick={() => onSelect(undefined)}>All lessons</Button>
           <iframe
             ref={lessonRef}
-            className="lesson-content"
+            className="h-full min-h-0 w-full rounded-lg bg-ink"
             src={`${page}#in-game`}
             title={`${LESSONS[lesson]} lesson`}
             onLoad={(event) => {
@@ -108,15 +107,15 @@ export function LessonPanel({ open, lesson, practiceBoard, onSelect, onClose }: 
           />
         </div>
       ) : (
-        <nav className="lesson-choices" aria-label="Choose a lesson">
+        <nav className="flex flex-wrap content-start gap-2" aria-label="Choose a lesson">
           {(["lines", "parabolas"] as const).map((id) => (
-            <button key={id} ref={id === "lines" ? navigationRef : undefined} type="button" onClick={() => onSelect(id)}>
+            <Button key={id} ref={id === "lines" ? navigationRef : undefined} onClick={() => onSelect(id)}>
               {LESSONS[id]}
-            </button>
+            </Button>
           ))}
         </nav>
       )}
-      <a className="lesson-page-link" href={page} target="_blank" rel="noopener">
+      <a className="justify-self-start text-sm text-accent underline underline-offset-4" href={page} target="_blank" rel="noopener">
         {lesson ? "Open standalone lesson" : "Open standalone lessons"}
       </a>
     </dialog>

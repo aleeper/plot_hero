@@ -4,7 +4,7 @@ A classic-inspired graphing game built as a static-site-friendly React app.
 
 ## Local run
 
-If you have Node and npm installed:
+Use Node.js 20 or newer with npm.
 
 ```bash
 npm install

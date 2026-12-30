@@ -1,3 +1,7 @@
+import { Button, IconButton } from "./components/Button";
+import { GameMetrics } from "./components/GameMetrics";
+import { Icon } from "./components/Icon";
+import { ToggleField } from "./components/ToggleField";
 import { Modal } from "./components/Modal";
 import { SelectField } from "./components/SelectField";
 import { Stats } from "./components/Stats";
@@ -642,91 +646,81 @@ export default function App() {
       ref={shellRef}
       style={{
         "--sky": theme.sky, "--ink": theme.ink,
-        "--accent": theme.accent, "--action": theme.action,
+        "--accent": theme.accent,
       } as React.CSSProperties}
     >
-      <main className="app-root">
-        <header className="top-bar">
-          <div className="top-bar__row">
-            <h1>Plot <span>Hero</span></h1>
-            <nav className="top-bar__actions" aria-label="Game navigation">
-              {dailyDay ? (
-                <button type="button" onClick={() => openDaily(undefined)} disabled={Boolean(activeAnimation)}>
-                  Practice
-                </button>
-              ) : (
-                <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>
-                  Daily Challenge
-                </button>
-              )}
-              <button type="button" aria-expanded={showLessons} aria-controls="lesson-panel" onClick={() => toggleLessons(!showLessons)}>
-                Lessons
-              </button>
-              <button type="button" aria-haspopup="dialog" onClick={() => setShowStats(true)}>Stats</button>
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="Settings"
-                aria-haspopup="dialog"
-                title="Settings"
-                onClick={() => setShowSettings(true)}
+      <main className="game-layout mx-auto grid h-full min-w-0 max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 sm:gap-2.5">
+        <header className="game-header grid min-w-0 gap-1.5 sm:gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-0.5 sm:gap-x-3">
+            <h1 className="flex shrink-0 items-center gap-1.5 text-lg leading-none font-black tracking-tight sm:gap-2.5 sm:text-3xl">
+              <span className="grid size-6 place-items-center rounded-md bg-accent text-ink sm:size-8"><Icon name="mark" className="size-4 sm:size-5" /></span>
+              <span>Plot <span className="text-accent">Hero</span></span>
+            </h1>
+            <nav className="flex flex-wrap items-center gap-0.5 max-[359px]:w-full max-[359px]:justify-between sm:gap-1 short-landscape:gap-0" aria-label="Game navigation">
+              <Button
+                className="max-sm:px-1.5 max-sm:text-xs short-landscape:px-1.5 short-landscape:text-xs"
+                onClick={dailyDay ? () => openDaily(undefined) : handleEnterDaily}
+                disabled={Boolean(activeAnimation)}
               >
-                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M10 2h4l.6 2.6 2 .9 2.4-1.1 2 3.5-1.9 1.8.2 2.3 1.9 1.8-2 3.5-2.4-.9-2.1 1-.7 2.6h-4l-.7-2.6-2.1-1-2.4.9-2-3.5 1.9-1.8.2-2.3L3 7.9l2-3.5 2.4 1.1 2-.9L10 2Z" transform="translate(0 1)" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              </button>
+                <Icon name={dailyDay ? "target" : "calendar"} className="hidden size-4 text-accent sm:block short-landscape:hidden" />
+                {dailyDay ? "Practice" : "Daily Challenge"}
+              </Button>
+              <Button variant="ghost" className="max-sm:px-1.5 max-sm:text-xs short-landscape:px-1.5 short-landscape:text-xs" aria-expanded={showLessons} aria-controls="lesson-panel" onClick={() => toggleLessons(!showLessons)}>
+                <Icon name="book" className="hidden size-4 sm:block short-landscape:hidden" /> Lessons
+              </Button>
+              <Button variant="ghost" className="max-sm:px-1.5 max-sm:text-xs short-landscape:size-(--control-size) short-landscape:px-0" aria-haspopup="dialog" onClick={() => setShowStats(true)}>
+                <Icon name="chart" className="hidden size-4 sm:block short-landscape:block" /> <span className="short-landscape:sr-only">Stats</span>
+              </Button>
+              <IconButton label="Settings" aria-haspopup="dialog" onClick={() => setShowSettings(true)}>
+                <Icon name="settings" className="size-[1.125rem]" />
+              </IconButton>
             </nav>
           </div>
-          <div className="game-status">
-            <div className="game-context">
+
+          <div className="flex items-center justify-between gap-1.5 rounded-xl border border-line bg-panel px-1.5 py-1 sm:gap-3 sm:px-3 sm:py-2 short-landscape:flex-col short-landscape:items-stretch short-landscape:gap-1 short-landscape:px-2 short-landscape:py-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               {dailyDay ? (
-                <h2>Daily Challenge · {mode.label}</h2>
+                <>
+                  <h2 className="text-sm leading-tight font-bold sm:text-base">Daily Challenge <span className="text-accent">· {mode.label}</span></h2>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs leading-tight text-muted">
+                    <time dateTime={dailyDay}>{formatDailyDay(dailyDay)}</time>
+                    <small className="text-xs">Clear the board in {DAILY_SHOT_LIMIT} shots.</small>
+                    {dailyDay !== today ? (
+                      <Button size="compact" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>Today’s challenge</Button>
+                    ) : null}
+                  </div>
+                </>
               ) : (
-                <div className="practice-mode">
-                  <h2>Practice</h2>
-                  <select
-                    aria-label="Practice difficulty"
-                    value={game.modeId}
-                    onChange={(event) => handleModeChange(event.target.value)}
-                    disabled={Boolean(activeAnimation)}
-                  >
-                    {Object.values(MODE_CONFIGS).map(({ id, label }) => (
-                      <option key={id} value={id}>{label}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {dailyDay ? (
-                <div className="game-context__actions">
-                  <time dateTime={dailyDay}>{formatDailyDay(dailyDay)}</time>
-                  <small>Clear the board in {DAILY_SHOT_LIMIT} shots.</small>
-                  {dailyDay !== today ? (
-                    <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>Today’s challenge</button>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="game-context__actions">
-                  <button type="button" onClick={handleRestart}>New board</button>
-                  <BoardLinks modeId={game.modeId} seed={game.seed} onOpen={handleOpenBoard} />
-                </div>
+                <>
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <h2 className="text-sm font-bold sm:text-base">Practice</h2>
+                    <SelectField
+                      label="Practice difficulty"
+                      compact
+                      value={game.modeId}
+                      onChange={(event) => handleModeChange(event.target.value)}
+                      disabled={Boolean(activeAnimation)}
+                    >
+                      {Object.values(MODE_CONFIGS).map(({ id, label }) => (
+                        <option key={id} value={id}>{label}</option>
+                      ))}
+                    </SelectField>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-0.5 sm:gap-x-1 short-landscape:w-full short-landscape:gap-0">
+                    <Button variant="ghost" size="compact" className="max-sm:px-1 short-landscape:px-0.5" onClick={handleRestart}>
+                      <Icon name="plus" className="hidden size-4 sm:block short-landscape:hidden" /> New board
+                    </Button>
+                    <BoardLinks modeId={game.modeId} seed={game.seed} onOpen={handleOpenBoard} />
+                  </div>
+                </>
               )}
             </div>
-            <dl className="game-metrics">
-              <div>
-                <dt>Score</dt>
-                <dd>{displayScore}</dd>
-              </div>
-              <div>
-                <dt>Shots</dt>
-                <dd>{dailyDay ? `${game.shotCount}/${DAILY_SHOT_LIMIT}` : game.shotCount}</dd>
-              </div>
-            </dl>
+            <GameMetrics score={displayScore} shots={dailyDay ? `${game.shotCount}/${DAILY_SHOT_LIMIT}` : game.shotCount} remaining={displayBlobs.filter((blob) => blob.kind === "target").length} />
           </div>
         </header>
 
-        <div className="board-stage">
-          <div className="board-panel">
+        <div className="board-stage relative isolate grid min-h-0 min-w-0 place-items-center">
+          <div className="board-panel relative overflow-hidden rounded-xl border border-line bg-panel shadow-xl sm:rounded-2xl">
             <BoardCanvas
               theme={theme}
               bounds={game.bounds}
@@ -738,7 +732,7 @@ export default function App() {
               activeExplosionIds={activeExplosionIds}
             />
             {showDiagnostics ? (
-              <div className="diagnostics">
+              <div className="pointer-events-none absolute top-2 right-2 z-10 grid rounded-lg border border-line bg-ink px-2 py-1 font-mono text-accent">
                 <small>Diagnostics</small>
                 <strong>{diagnostics.fps.toFixed(0)} FPS</strong>
                 {activeAnimation ? <small>{displaySegments.length} segments</small> : null}
@@ -746,9 +740,9 @@ export default function App() {
             ) : null}
           </div>
           {showPracticeWin || showDailyResult ? (
-            <div className="win-overlay">
-              <div className="win-overlay__panel">
-                <strong>{gameWon ? "You Win!" : "Out of Shots"}</strong>
+            <div className="pointer-events-none absolute inset-0 grid min-h-0 place-items-center">
+              <div className="pointer-events-auto grid max-h-full w-max max-w-[min(100%,26rem)] gap-1.5 overflow-auto overscroll-contain rounded-2xl border border-accent/45 bg-panel px-4 py-3 text-center text-sm shadow-2xl [&_small]:text-muted">
+                <strong className="text-2xl leading-tight font-black tracking-tight text-accent sm:text-3xl">{gameWon ? "You Win!" : "Out of Shots"}</strong>
                 {dailyDay ? (
                   <span>{mode.generation.targetCount - remainingTargets}/{mode.generation.targetCount} globs cleared · {game.score} points</span>
                 ) : (
@@ -781,13 +775,16 @@ export default function App() {
           ) : null}
         </div>
 
-        <section className="equation-panel" aria-label="Equation editor">
-          <form onSubmit={handleSubmit}>
-            {error ? <p className="equation-error" role="alert">{error}</p> : null}
-            <div className="equation-row">
+        <section className="equation-editor rounded-xl border border-line bg-panel p-1.5 sm:p-2" aria-label="Equation editor">
+          <form className="grid gap-1" onSubmit={handleSubmit}>
+            {error ? <p className="max-h-12 overflow-auto px-1 text-sm text-danger" id="equation-error" role="alert">{error}</p> : null}
+            <div className="equation-controls grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 sm:gap-2">
               <input
+                className="field min-h-(--control-size) w-full min-w-0 px-2 font-mono text-base sm:px-3"
                 id="equation-input"
                 aria-label="Equation"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "equation-error" : undefined}
                 ref={equationInputRef}
                 value={equationInput}
                 onChange={(event) => handleEquationInputChange(event.target.value)}
@@ -798,63 +795,39 @@ export default function App() {
                 autoComplete="off"
                 spellCheck={false}
               />
-              <button type="submit" disabled={Boolean(activeAnimation) || gameOver}>Plot</button>
-              <div className="equation-actions">
-                <button
-                  className="icon-button equation-help"
-                  type="button"
-                  aria-label="Show sample equations"
-                  title="Sample equations"
-                  aria-haspopup="dialog"
-                  onClick={() => setShowEquationHelp(true)}
-                >
-                  ?
-                </button>
+              <Button variant="primary" type="submit" disabled={Boolean(activeAnimation) || gameOver}>
+                Plot <Icon name="plot" className="hidden size-4 sm:block short-landscape:hidden" />
+              </Button>
+              <div role="group" aria-label="Equation tools" className="equation-tools flex items-center border-l border-line pl-0.5 sm:gap-0.5 sm:pl-2">
+                <IconButton label="Show sample equations" title="Sample equations" aria-haspopup="dialog" onClick={() => setShowEquationHelp(true)}>
+                  <Icon name="help" className="size-[1.125rem]" />
+                </IconButton>
                 {!dailyDay ? (
-                  <span className="undo-control">
-                    <button
-                      className="icon-button"
-                      type="button"
-                      aria-label="Undo last shot"
+                  <span className="relative grid">
+                    <IconButton
+                      label="Undo last shot"
                       aria-describedby="practice-undo-status"
-                      title="Undo last shot"
                       onClick={handleUndo}
                       disabled={Boolean(activeAnimation) || game.history.length === 0}
                     >
-                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M8 4 4 8l4 4M4 8h9a6 6 0 0 1 0 12h-2" />
-                      </svg>
-                    </button>
-                    <small className="undo-count" aria-hidden="true">{practiceUndos}</small>
-                    <span id="practice-undo-status" className="visually-hidden" role="status">
+                      <Icon name="undo" className="size-4 -translate-x-0.5 -translate-y-0.5" />
+                    </IconButton>
+                    <small className="pointer-events-none absolute right-0.5 bottom-0.5 font-mono text-[0.625rem] leading-none text-muted" aria-hidden="true">{practiceUndos}</small>
+                    <span id="practice-undo-status" className="sr-only" role="status">
                       {practiceUndos} {practiceUndos === 1 ? "undo" : "undos"}
                     </span>
                   </span>
                 ) : null}
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Turn History"
-                  title="Turn History"
-                  aria-haspopup="dialog"
-                  onClick={() => setShowHistory(true)}
-                >
-                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" />
-                  </svg>
-                </button>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Remove old graphs"
-                  title="Remove old graphs"
+                <IconButton label="Turn History" aria-haspopup="dialog" onClick={() => setShowHistory(true)}>
+                  <Icon name="history" className="size-[1.125rem]" />
+                </IconButton>
+                <IconButton
+                  label="Remove old graphs"
                   onClick={handleRemoveOldGraphs}
                   disabled={Boolean(activeAnimation) || game.storedGraphs.length === 0}
                 >
-                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m20 3-7 7m-1-1 3 3-2 2-3-3zm-2 2c-3 1-3 4-6 6l3 3 2-2 2 1c2-2 2-4 2-5" />
-                  </svg>
-                </button>
+                  <Icon name="clear" className="size-[1.125rem]" />
+                </IconButton>
               </div>
             </div>
           </form>
@@ -873,16 +846,16 @@ export default function App() {
       {showHistory ? (
         <Modal title="Turn History" onClose={() => setShowHistory(false)} sheet>
           {game.turns.length === 0 ? (
-            <p className="records-note">No equations submitted yet.</p>
+            <p className="mt-3 text-sm text-muted">No equations submitted yet.</p>
           ) : (
-            <ol className="history-list" reversed>
+            <ol className="mt-3 grid gap-1.5" reversed>
               {game.turns.slice().reverse().map((turn, index) => (
-                <li key={game.turns.length - index}>
-                  <small>
+                <li className="grid gap-0.5 rounded-lg border border-line bg-surface px-3 py-2 wrap-anywhere" key={game.turns.length - index}>
+                  <small className="text-muted">
                     Turn {game.turns.length - index} · Hits {index === 0 && activeAnimation ? explodedIds.size : turn.targetHits}
                     {" · "}Points {index === 0 && activeAnimation ? liveShotScore : turn.shotScore}
                   </small>
-                  <strong>{turn.equation}</strong>
+                  <strong className="font-mono text-sm">{turn.equation}</strong>
                 </li>
               ))}
             </ol>
@@ -891,21 +864,20 @@ export default function App() {
       ) : null}
       {showEquationHelp ? (
         <Modal title="Sample Equations" onClose={() => setShowEquationHelp(false)}>
-          <div style={{ display: "grid", gap: "0.55rem", marginTop: "0.75rem" }}>
+          <div className="mt-3 grid gap-2">
             {equationExamples.map((example) => (
-              <button
+              <Button
                 key={example}
-                type="button"
+                className="justify-start text-left font-mono"
                 onClick={() => {
                   handleEquationInputChange(example);
                   setShowEquationHelp(false);
                   focusEquationInputAtEnd(true);
                 }}
                 disabled={Boolean(activeAnimation)}
-                style={{ justifyContent: "flex-start", textAlign: "left" }}
               >
                 {example}
-              </button>
+              </Button>
             ))}
           </div>
         </Modal>
@@ -923,7 +895,7 @@ export default function App() {
       ) : null}
       {showSettings ? (
         <Modal title="Settings" onClose={() => setShowSettings(false)}>
-          <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.85rem" }}>
+          <div className="mt-3 grid gap-3">
             <SelectField
               label="Theme"
               value={theme.id}
@@ -941,46 +913,23 @@ export default function App() {
               }}>
               {themes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </SelectField>
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-                borderRadius: 18,
-                border: "1px solid var(--panel-border)",
-                background: "var(--ink)",
-                padding: "0.9rem",
+            <ToggleField
+              label="Show diagnostics panel"
+              checked={showDiagnostics}
+              onChange={(event) => setShowDiagnostics(event.target.checked)}
+            />
+            <ToggleField
+              label="Share anonymous gameplay statistics"
+              description={!ANALYTICS_ENDPOINT ? "Reporting is unavailable here." : undefined}
+              checked={Boolean(ANALYTICS_ENDPOINT) && usageStatsEnabled}
+              disabled={!ANALYTICS_ENDPOINT}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                applyUsageStatsPreference(enabled);
+                saveUsageStatsPreference(enabled);
               }}
-            >
-              <span>Show Diagnostics Panel</span>
-              <input
-                type="checkbox"
-                checked={showDiagnostics}
-                onChange={(event) => setShowDiagnostics(event.target.checked)}
-              />
-            </label>
-            <label style={{ display: "flex", gap: "0.65rem", alignItems: "center" }}>
-              <input
-                type="checkbox"
-                checked={Boolean(ANALYTICS_ENDPOINT) && usageStatsEnabled}
-                disabled={!ANALYTICS_ENDPOINT}
-                onChange={(event) => {
-                  const enabled = event.target.checked;
-                  applyUsageStatsPreference(enabled);
-                  saveUsageStatsPreference(enabled);
-                }}
-              />
-              <span>
-                Share anonymous gameplay statistics
-                {!ANALYTICS_ENDPOINT ? (
-                  <small style={{ display: "block", color: "var(--muted)" }}>
-                    Reporting is unavailable here.
-                  </small>
-                ) : null}
-              </span>
-            </label>
-            <a href={`${import.meta.env.BASE_URL}privacy.html`} style={{ color: "var(--accent-strong)" }}>
+            />
+            <a href={`${import.meta.env.BASE_URL}privacy.html`} className="justify-self-start text-sm font-semibold text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">
               Privacy notice
             </a>
           </div>

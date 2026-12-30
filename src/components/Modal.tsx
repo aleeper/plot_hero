@@ -1,3 +1,4 @@
+import { DialogHeader } from "./DialogHeader";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
 export function Modal({ title, onClose, children, sheet = false }: {
@@ -21,7 +22,7 @@ export function Modal({ title, onClose, children, sheet = false }: {
   return (
     <dialog
       ref={dialogRef}
-      className={sheet ? "modal-frame modal-frame--sheet" : "modal-frame"}
+      className={`modal-frame ${sheet ? "open:items-end" : ""}`}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -33,13 +34,8 @@ export function Modal({ title, onClose, children, sheet = false }: {
         }
       }}
     >
-      <div className="modal-panel">
-        <div className="modal-header">
-          <strong id={titleId}>{title}</strong>
-          <button type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}>
-            x
-          </button>
-        </div>
+      <div className="max-h-full w-full max-w-md overflow-auto overscroll-contain rounded-2xl border border-line bg-panel p-4 shadow-2xl">
+        <DialogHeader title={title} titleId={titleId} onClose={onClose} />
         {children}
       </div>
     </dialog>
