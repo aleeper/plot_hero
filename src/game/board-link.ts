@@ -1,17 +1,20 @@
 import { MODE_CONFIGS } from "./config";
 
+export interface BoardDetails {
+  modeId: string;
+  seed: number;
+}
+
 export function readBoardLink(search: string) {
   const params = new URLSearchParams(search);
   const [modeId, ...extraModes] = params.getAll("mode");
   const [seedText, ...extraSeeds] = params.getAll("seed");
-  if (
-    !modeId ||
-    !Object.prototype.hasOwnProperty.call(MODE_CONFIGS, modeId) ||
-    extraModes.length > 0 ||
-    !seedText ||
-    /\D/.test(seedText) ||
-    extraSeeds.length > 0
-  ) {
+  if (extraModes.length || extraSeeds.length) return;
+  return readBoardDetails(modeId, seedText);
+}
+
+export function readBoardDetails(modeId?: string, seedText?: string): BoardDetails | undefined {
+  if (!modeId || !Object.prototype.hasOwnProperty.call(MODE_CONFIGS, modeId) || !seedText || /\D/.test(seedText)) {
     return undefined;
   }
 

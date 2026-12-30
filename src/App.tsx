@@ -4,7 +4,7 @@ import { Stats } from "./components/Stats";
 import { themes, loadTheme, saveTheme } from "./themes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
-import { CopyBoardLink } from "./components/CopyBoardLink";
+import { BoardLinks } from "./components/BoardLinks";
 import { CopyDailyResult } from "./components/CopyDailyResult";
 import {
   createBoardAnalytics,
@@ -15,7 +15,7 @@ import {
   sendAnalyticsEvent,
   subscribeToUsageStatsPreference,
 } from "./game/analytics";
-import { clearBoardLink, createPracticeLink, readBoardLink } from "./game/board-link";
+import { clearBoardLink, createBoardLink, createPracticeLink, readBoardLink, type BoardDetails } from "./game/board-link";
 import { nextSeed } from "./game/board";
 import { MODE_CONFIGS } from "./game/config";
 import { DAILY_SHOT_LIMIT, utcDay } from "./game/daily-challenge";
@@ -35,7 +35,7 @@ import {
 import { loadDailyHistogram, loadScoreHistograms, type ScoreHistograms } from "./game/public-stats";
 import { estimateScorePercentile, scoreBucket, scoreForHitCount } from "./game/score";
 import { localScoreStore } from "./game/storage";
-import type { Blob, DestroyedMarker, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
+import type { Blob, DestroyedMarker, GameState, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
 
 interface ActiveAnimation {
   durationMs: number;
@@ -563,19 +563,32 @@ export default function App() {
     if (nextModeId === game.modeId) {
       return;
     }
-    flushEquationFamilies();
     clearBoardLink();
-    setGame(changeMode(nextModeId));
-    setPracticeUndos(0);
-    boardAnalytics.current = createBoardAnalytics();
+    replacePracticeBoard(changeMode(nextModeId));
     if (reportingEnabled) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { type: "mode_change", mode: nextModeId });
     }
+  }
+
+  function replacePracticeBoard(nextGame: GameState) {
+    flushEquationFamilies();
+    setPracticeGame(nextGame);
+    setPracticeUndos(0);
+    boardAnalytics.current = createBoardAnalytics();
     setActiveAnimation(null);
     setProgressDistance(null);
     setShowEquationHelp(false);
     resetEquationHistoryNavigation();
     setError("");
+  }
+
+  function handleOpenBoard({ modeId, seed }: BoardDetails) {
+    const nextGame = createGameState(modeId, seed);
+    const link = createBoardLink(window.location.href, modeId, seed);
+    window.history.replaceState(window.history.state, "", link);
+    replacePracticeBoard(nextGame);
+    setEquationInput("");
+    focusEquationInputAtEnd();
   }
 
   function handleUndo() {
@@ -591,18 +604,11 @@ export default function App() {
 
   function handleRestart() {
     const reset = boardAnalytics.current.recordReset(game.modeId, remainingTargets, reportingEnabled);
-    flushEquationFamilies();
     clearBoardLink();
-    setGame(restartGame(game.modeId, nextSeed(game.seed)));
-    setPracticeUndos(0);
-    boardAnalytics.current = createBoardAnalytics();
+    replacePracticeBoard(restartGame(game.modeId, nextSeed(game.seed)));
     if (reset) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, reset);
     }
-    setActiveAnimation(null);
-    setProgressDistance(null);
-    resetEquationHistoryNavigation();
-    setError("");
   }
 
   function handleRemoveOldGraphs() {
@@ -636,6 +642,7 @@ export default function App() {
                   Daily Challenge
                 </button>
               )}
+              <a className="top-bar__link" href={`${import.meta.env.BASE_URL}lessons/`}>Lessons</a>
               <button type="button" aria-haspopup="dialog" onClick={() => setShowStats(true)}>Stats</button>
               <button
                 className="icon-button"
@@ -666,7 +673,7 @@ export default function App() {
               ) : (
                 <div className="game-context__actions">
                   <button type="button" onClick={handleRestart}>New board</button>
-                  <CopyBoardLink key={`${game.modeId}:${game.seed}`} modeId={game.modeId} seed={game.seed} />
+                  <BoardLinks modeId={game.modeId} seed={game.seed} onOpen={handleOpenBoard} />
                 </div>
               )}
             </div>
