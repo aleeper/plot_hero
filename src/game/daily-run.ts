@@ -1,4 +1,4 @@
-import { DAILY_MODE_ID, DAILY_SHOT_LIMIT, dailySeed, isDailyDay, previousUtcDay } from "./daily-challenge";
+import { DAILY_SHOT_LIMIT, dailyModeId, dailySeed, isDailyDay, previousDay } from "./daily-challenge";
 import { applyShot, createGameState, remainingTargetCount } from "./engine";
 import type { GameState } from "./types";
 
@@ -81,7 +81,7 @@ export function saveDailyShots(day: string, shots: string[]) {
 }
 
 export function restoreDailyGame(day: string, shots = readDailyShots(day)) {
-  let game = createGameState(DAILY_MODE_ID, dailySeed(day));
+  let game = createGameState(dailyModeId(day), dailySeed(day));
   for (const equation of shots) {
     if (remainingTargetCount(game) === 0) break;
     try {
@@ -95,7 +95,7 @@ export function restoreDailyGame(day: string, shots = readDailyShots(day)) {
 
 export function readRecentDailyResults(today: string) {
   const results = [];
-  for (let day = today, offset = 0; offset < 7 && isDailyDay(day, today); day = previousUtcDay(day), offset++) {
+  for (let day = today, offset = 0; offset < 7 && isDailyDay(day, today); day = previousDay(day), offset++) {
     const shots = readDailyShots(day);
     if (!shots.length) continue;
     const game = restoreDailyGame(day, shots);

@@ -19,7 +19,7 @@ import {
 import { clearBoardLink, createBoardLink, createPracticeLink, readBoardLink, type BoardDetails } from "./game/board-link";
 import { nextSeed } from "./game/board";
 import { MODE_CONFIGS } from "./game/config";
-import { DAILY_SHOT_LIMIT, utcDay } from "./game/daily-challenge";
+import { DAILY_SHOT_LIMIT, formatDailyDay, localDay } from "./game/daily-challenge";
 import {
   createDailyLink, dailyResultText, dailyRunKey, dailyShotTiles, readActiveDaily, readDailyShots,
   recordFirstDailyCopy, restoreDailyGame, saveDailyShots, withDailyRunLock,
@@ -35,7 +35,7 @@ import {
 } from "./game/engine";
 import { loadDailyHistogram, loadScoreHistograms, type ScoreHistograms } from "./game/public-stats";
 import { estimateScorePercentile, scoreBucket, scoreForHitCount } from "./game/score";
-import { localScoreStore } from "./game/storage";
+import { loadPracticeMode, localScoreStore, savePracticeMode } from "./game/storage";
 import type { Blob, DestroyedMarker, GameState, PlotSegment, ShotHitEvent, StoredGraph } from "./game/types";
 
 interface ActiveAnimation {
@@ -80,7 +80,7 @@ function replaceGameUrl(pageUrl: string | URL, lesson: LessonId | undefined) {
 }
 
 export default function App() {
-  const [today, setToday] = useState(() => utcDay());
+  const [today, setToday] = useState(() => localDay());
   const [dailyDay, setDailyDay] = useState(() => readActiveDaily(window.location.search, today));
   const activeDailyDay = useRef(dailyDay);
   const [dailyGame, setDailyGame] = useState(() => dailyDay ? restoreDailyGame(dailyDay) : undefined);
@@ -88,7 +88,7 @@ export default function App() {
   const practiceLink = useRef<string>();
   const [practiceGame, setPracticeGame] = useState(() => {
     const board = readBoardLink(window.location.search);
-    return createGameState(board?.modeId, board?.seed);
+    return createGameState(board?.modeId ?? loadPracticeMode(), board?.seed);
   });
   const [practiceUndos, setPracticeUndos] = useState(0);
   const game = dailyGame ?? practiceGame;
@@ -206,7 +206,7 @@ export default function App() {
 
   useEffect(() => {
     function refreshToday() {
-      setToday(utcDay());
+      setToday(localDay());
     }
     const timer = window.setInterval(refreshToday, 15_000);
     window.addEventListener("focus", refreshToday);
@@ -570,7 +570,7 @@ export default function App() {
       practiceLink.current = window.location.href;
       practiceRecallHistory.current = equationRecallHistory;
     }
-    const currentDay = utcDay();
+    const currentDay = localDay();
     setToday(currentDay);
     openDaily(currentDay);
   }
@@ -581,6 +581,7 @@ export default function App() {
     }
     clearBoardLink();
     replacePracticeBoard(changeMode(nextModeId));
+    savePracticeMode(nextModeId);
     if (reportingEnabled) {
       void sendAnalyticsEvent(ANALYTICS_ENDPOINT, { type: "mode_change", mode: nextModeId });
     }
@@ -679,10 +680,26 @@ export default function App() {
           </div>
           <div className="game-status">
             <div className="game-context">
-              <h2>{dailyDay ? "Daily Challenge" : `Practice · ${mode.label}`}</h2>
+              {dailyDay ? (
+                <h2>Daily Challenge · {mode.label}</h2>
+              ) : (
+                <div className="practice-mode">
+                  <h2>Practice</h2>
+                  <select
+                    aria-label="Practice difficulty"
+                    value={game.modeId}
+                    onChange={(event) => handleModeChange(event.target.value)}
+                    disabled={Boolean(activeAnimation)}
+                  >
+                    {Object.values(MODE_CONFIGS).map(({ id, label }) => (
+                      <option key={id} value={id}>{label}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {dailyDay ? (
                 <div className="game-context__actions">
-                  <time dateTime={dailyDay}>{dailyDay}</time>
+                  <time dateTime={dailyDay}>{formatDailyDay(dailyDay)}</time>
                   <small>Clear the board in {DAILY_SHOT_LIMIT} shots.</small>
                   {dailyDay !== today ? (
                     <button type="button" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>Today’s challenge</button>
@@ -924,19 +941,6 @@ export default function App() {
               }}>
               {themes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </SelectField>
-            <SelectField
-              label="Mode"
-              value={game.modeId}
-              onChange={(event) => handleModeChange(event.target.value)}
-              disabled={Boolean(activeAnimation) || Boolean(dailyDay)}
-            >
-              {Object.values(MODE_CONFIGS).map((config) => (
-                <option key={config.id} value={config.id}>
-                  {config.label}
-                </option>
-              ))}
-            </SelectField>
-            <small style={{ color: "var(--muted)" }}>{mode.description}</small>
             <label
               style={{
                 display: "flex",

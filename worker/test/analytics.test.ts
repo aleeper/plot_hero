@@ -13,7 +13,7 @@ import {
   subscribeToUsageStatsPreference,
 } from "../../src/game/analytics.ts";
 import { EQUATION_FAMILY_BATCH_SIZE } from "../../src/game/analytics-contract.ts";
-import { previousUtcDay, utcDay } from "../../src/game/daily-challenge.ts";
+import { previousDay, utcDay } from "../../src/game/daily-challenge.ts";
 import { estimateScorePercentile } from "../../src/game/score.ts";
 import { localScoreStore } from "../../src/game/storage.ts";
 import worker from "../src/index.ts";
@@ -661,12 +661,43 @@ test("aggregate daily starts, finishes and result copies independently of free p
   )).status, 404);
 });
 
-test("publish only yesterday's Daily totals after enough reported starts", async (context) => {
+test("accept Expert Daily events once the first Expert date begins in UTC+14", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-30T09:59:59Z") });
+  const { env, db } = fixture();
+  const day = "2026-12-31";
+  const post = (event: object) => worker.fetch(request(JSON.stringify(event)), env);
+  const events = [
+    { type: "daily_start" },
+    { type: "daily_win", scoreBucket: 5 },
+    { type: "daily_out_of_shots" },
+    { type: "daily_result_copy" },
+  ];
+
+  const histogram = () => worker.fetch(new Request(new URL(`/daily-score-histogram/${day}`, ENDPOINT)), env);
+  assert.equal((await post({ type: "daily_start", mode: "expert", day })).status, 400);
+  assert.equal((await histogram()).status, 404);
+  context.mock.timers.setTime(Date.parse("2026-12-30T10:00:00Z"));
+  assert.equal((await histogram()).status, 200);
+
+  for (const event of events) {
+    assert.equal((await post({ ...event, mode: "normal", day })).status, 400);
+    assert.equal((await post({ ...event, mode: "expert", day: "2026-12-30" })).status, 400);
+    assert.equal((await post({ ...event, mode: "expert", day })).status, 204);
+  }
+  assert.deepEqual({ ...db.prepare("SELECT * FROM daily_challenge_counts").get() }, {
+    puzzle: day, starts: 1, wins: 1, out_of_shots: 1, result_copies: 1,
+  });
+  assert.deepEqual({ ...db.prepare("SELECT * FROM daily_score_histograms").get() }, {
+    puzzle: day, bucket: 5, count: 1,
+  });
+});
+
+test("publish Daily totals for local yesterday dates after enough reported starts", async (context) => {
   context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-01T01:00:00Z") });
   const { env, db } = fixture();
   const today = utcDay();
-  const yesterday = previousUtcDay(today);
-  const earlier = previousUtcDay(yesterday);
+  const yesterday = previousDay(today);
+  const earlier = previousDay(yesterday);
   const insert = db.prepare("INSERT INTO daily_challenge_counts VALUES (?, ?, ?, ?, ?)");
   insert.run(today, 50, 1, 0, 0);
   insert.run(yesterday, 19, 5, 4, 3);
@@ -683,6 +714,12 @@ test("publish only yesterday's Daily totals after enough reported starts", async
   assert.deepEqual(await response.json(), { starts: 20, wins: 5 });
   assert.equal((await read(yesterday, { method: "POST" })).status, 405);
   assert.equal((await read(today)).status, 404);
-  assert.equal((await read(earlier)).status, 404);
+  assert.deepEqual(await (await read(earlier)).json(), { starts: 50, wins: 2 });
+  assert.equal((await read(previousDay(earlier))).status, 404);
   assert.equal((await read(`${yesterday}?anything=1`)).status, 404);
+
+  context.mock.timers.setTime(Date.parse("2026-09-01T10:00:00Z"));
+  assert.deepEqual(await (await read(today)).json(), { starts: 50, wins: 1 });
+  context.mock.timers.setTime(Date.parse("2026-09-01T12:00:00Z"));
+  assert.equal((await read(earlier)).status, 404);
 });

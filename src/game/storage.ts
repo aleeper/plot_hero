@@ -1,8 +1,27 @@
-import { MODE_CONFIGS } from "./config.ts";
+import { DEFAULT_MODE_ID, MODE_CONFIGS } from "./config.ts";
 
+const PRACTICE_MODE_KEY = "plot-hero-practice-mode";
 const BEST_SCORE_KEY = "plot-hero-best-score";
 const LEGACY_BEST_SCORE_KEY = "green-globs-best-score";
 const MODE_SCORE_PREFIX = `${BEST_SCORE_KEY}:`;
+
+export function loadPracticeMode() {
+  try {
+    const modeId = window.localStorage.getItem(PRACTICE_MODE_KEY);
+    if (modeId && Object.prototype.hasOwnProperty.call(MODE_CONFIGS, modeId)) return modeId;
+  } catch {
+    // Practice is available when browser storage is blocked.
+  }
+  return DEFAULT_MODE_ID;
+}
+
+export function savePracticeMode(modeId: string) {
+  try {
+    window.localStorage.setItem(PRACTICE_MODE_KEY, modeId);
+  } catch {
+    // The selected mode still applies for this session.
+  }
+}
 
 export interface BestScoreRecord {
   score: number;

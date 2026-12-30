@@ -121,6 +121,9 @@ daily puzzles without the Worker. The updated Worker serves optional score compa
 `GET /daily-summary/YYYY-MM-DD`, using the existing daily counts migration. Use the private HTML report to see starts, wins,
 shot-limit finishes, estimated unfinished runs, and result copies by puzzle.
 
+Deploy the Worker before the Pages update so the analytics endpoint accepts puzzles as they open
+in each time zone. The local-date schedule and Expert puzzles use the existing schema.
+
 ## View a local report
 
 From the repository root, use your existing Wrangler login to generate the latest report.

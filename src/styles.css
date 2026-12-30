@@ -239,6 +239,26 @@ textarea {
   margin: 0;
 }
 
+.practice-mode {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.practice-mode select {
+  min-height: 2rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 999px;
+  background: var(--sky);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.practice-mode select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .game-context time,
 .game-context small {
   color: var(--muted);

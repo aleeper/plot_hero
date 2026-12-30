@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MODE_CONFIGS } from "../game/config";
-import { previousUtcDay } from "../game/daily-challenge";
+import { formatDailyDay, previousDay } from "../game/daily-challenge";
 import { readRecentDailyResults } from "../game/daily-run";
 import { loadDailySummary, loadWorldwideGames, type DailySummary } from "../game/public-stats";
 import { Modal } from "./Modal";
@@ -32,7 +32,7 @@ export function Stats({ endpoint, today, bestScores, percentileFor, onClose }: S
         <button type="button" aria-pressed={view === "device"} onClick={() => setView("device")}>On this device</button>
       </div>
       {view === "yesterday" ? (
-        <YesterdayStats key={today} endpoint={endpoint} day={previousUtcDay(today)} />
+        <YesterdayStats key={today} endpoint={endpoint} day={previousDay(today)} />
       ) : (
         <DeviceStats today={today} bestScores={bestScores} percentileFor={percentileFor} />
       )}
@@ -56,7 +56,7 @@ function YesterdayStats({ endpoint, day }: { endpoint: string | undefined; day: 
 
   return (
     <section className="stats-section" aria-label="Yesterday’s Daily Challenge">
-      <h3>Daily Challenge <time dateTime={day}>{day}</time></h3>
+      <h3>Daily Challenge <time dateTime={day}>{formatDailyDay(day)}</time></h3>
       {result?.summary ? (
         <>
           <dl className="personal-records">
@@ -91,7 +91,7 @@ function DeviceStats({ today, bestScores, percentileFor }: Pick<StatsProps, "tod
           <dl className="personal-records">
             {recentResults.map(({ day, status, shotCount, score }) => (
               <div key={day}>
-                <dt><time dateTime={day}>{day}</time></dt>
+                <dt><time dateTime={day}>{formatDailyDay(day)}</time></dt>
                 <dd>
                   <strong>{status}</strong>
                   <small>{shotCount} {shotCount === 1 ? "shot" : "shots"} · {score} points</small>

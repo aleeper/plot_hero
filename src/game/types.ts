@@ -59,7 +59,6 @@ export interface PresentationConfig {
 export interface ModeConfig {
   id: string;
   label: string;
-  description: string;
   board: BoardBounds;
   math: MathFeatureConfig;
   generation: BlobGenerationConfig;

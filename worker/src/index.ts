@@ -3,7 +3,7 @@ import {
   TARGET_MILESTONES, type AnalyticsEvent, type EquationFamilyCounts, type Milestone,
 } from "../../src/game/analytics-contract.ts";
 import { MODE_CONFIGS } from "../../src/game/config.ts";
-import { DAILY_MODE_ID, isDailyDay, previousUtcDay, utcDay } from "../../src/game/daily-challenge.ts";
+import { dailyModeId, isDailyDay, isDailySummaryDay } from "../../src/game/daily-challenge.ts";
 import { MIN_PERCENTILE_WINS, scoreBucket, scoreForHitCount } from "../../src/game/score.ts";
 import { themes } from "../../src/themes.ts";
 
@@ -68,14 +68,16 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
   }
 
   const fieldCount = Object.keys(value).length;
-  if (mode === DAILY_MODE_ID && fieldCount === 3 && isDailyDay(day) &&
-      (type === "daily_start" || type === "daily_out_of_shots" || type === "daily_result_copy")) {
-    return { type, mode, day };
-  }
-  if (type === "daily_win" && mode === DAILY_MODE_ID && fieldCount === 4 && isDailyDay(day)) {
-    const targetCount = MODE_CONFIGS[mode].generation.targetCount;
-    if (boundedInteger(bucket, scoreBucket(targetCount), scoreBucket(scoreForHitCount(targetCount)))) {
-      return { type, mode, day, scoreBucket: bucket };
+  if (isDailyDay(day) && mode === dailyModeId(day)) {
+    if (fieldCount === 3 &&
+        (type === "daily_start" || type === "daily_out_of_shots" || type === "daily_result_copy")) {
+      return { type, mode, day };
+    }
+    if (type === "daily_win" && fieldCount === 4) {
+      const targetCount = MODE_CONFIGS[mode].generation.targetCount;
+      if (boundedInteger(bucket, scoreBucket(targetCount), scoreBucket(scoreForHitCount(targetCount)))) {
+        return { type, mode, day, scoreBucket: bucket };
+      }
     }
   }
   if ((type === "start" || type === "visit" || type === "mode_change") && fieldCount === 2) {
@@ -308,9 +310,10 @@ export default {
 
     const histogramDay = pathname.match(/^\/daily-score-histogram\/(\d{4}-\d{2}-\d{2})$/)?.[1];
     const summaryDay = pathname.match(/^\/daily-summary\/(\d{4}-\d{2}-\d{2})$/)?.[1];
-    const isYesterdaySummary = summaryDay !== undefined && summaryDay === previousUtcDay(utcDay()) && isDailyDay(summaryDay);
-    if (!search && (pathname === "/stats" || pathname === "/score-histograms" || isDailyDay(histogramDay) || isYesterdaySummary)) {
-      return publicStats(request.method, env.ANALYTICS_DB, pathname, isYesterdaySummary ? summaryDay : histogramDay);
+    const puzzle = summaryDay && isDailySummaryDay(summaryDay) ? summaryDay
+      : histogramDay && isDailyDay(histogramDay) ? histogramDay : undefined;
+    if (!search && (pathname === "/stats" || pathname === "/score-histograms" || puzzle)) {
+      return publicStats(request.method, env.ANALYTICS_DB, pathname, puzzle);
     }
 
     if (pathname !== "/events" || search) {

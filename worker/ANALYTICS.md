@@ -115,7 +115,11 @@ game session and is excluded from reporting and score calculations.
 
 ## Daily challenges
 
-Daily boards use Normal rules and a deterministic seed derived from the puzzle's UTC date.
+Daily boards use a deterministic seed derived from the puzzle date. The homepage uses the
+device's calendar date, and shared links specify the same puzzle date across time zones. Puzzles before
+2026-12-31 use Normal rules. Puzzles from that date onward use Expert rules. The game and
+Worker share the same schedule. The Worker validates the mode against the date and accepts
+puzzle dates that have started in UTC+14, including for the public histogram endpoint.
 Players get ten accepted shots for a run, including misses. The browser stores the submitted
 equations by date and replays them locally to restore the run. A result copied by the player
 contains the puzzle link, cleared globs, shots, score, and a hit band for each shot
@@ -150,7 +154,8 @@ reported wins for that date. It follows the same cache timing, five-point bucket
 percentile calculation as the mode-wide histograms. Results are approximate. Clearing browser
 storage, switching browsers, and submitting unverified scores can affect the distribution.
 
-`GET /daily-summary/YYYY-MM-DD` accepts only yesterday's UTC puzzle date. It reads
-`daily_challenge_counts` and publishes only total reported starts and clears when a puzzle
+`GET /daily-summary/YYYY-MM-DD` accepts dates that are yesterday somewhere between UTC−12
+and UTC+14. The browser requests yesterday using its local calendar and sends only the puzzle date.
+The endpoint reads `daily_challenge_counts` and publishes only total reported starts and clears when a puzzle
 has at least 20 reported starts. An empty response object means the totals are unavailable.
-The summary is sent with `Cache-Control: no-store` so eligibility follows the current UTC day.
+The summary is sent with `Cache-Control: no-store` so eligibility follows local day boundaries.

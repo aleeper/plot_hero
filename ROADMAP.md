@@ -46,6 +46,8 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Show the board link and a fixed-width board code in **Share board**. Let players enter the code in **Open board**.
 - [x] Schedule daily challenges and add spoiler-free result sharing and per-puzzle score percentiles.
 - [x] Open today's Daily Challenge at the site URL and put Practice one click away. Use `?play=practice` for a random board. Keep existing `?mode=…&seed=…` classroom links and `?daily=YYYY-MM-DD` challenge links working on GitHub Pages.
+- [x] Increase Expert to eight blockers and put a dropdown in the Practice header. Remember the selected difficulty in the browser.
+- [x] Use the player's local date for today's Daily Challenge and yesterday's stats. Use Expert from the December 31, 2026 puzzle onward.
 - [x] Center the graph and equation editor in a single column. Size the graph to the space left by the header and editor so **Plot** stays reachable when the header wraps, stats load, or the phone keyboard opens. Give Settings a direct header button. Keep **New board** and **Share board** easy to find in Practice, with compact help, history, and cleanup buttons in the editor.
 - [x] Give Practice a compact counterclockwise Undo button beside the editor. Count successful undos per board and show the count during play and on the win screen. Recognize a win with no undos and keep the score rules unchanged.
 - [x] Add a Stats dialog with yesterday's approximate reported Daily Challenge starts and clears, recent Daily results saved in this browser, and Practice records by difficulty. Move the worldwide count into Stats. Review the privacy notice and public labels alongside the Worker changes.

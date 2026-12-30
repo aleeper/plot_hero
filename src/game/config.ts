@@ -25,7 +25,6 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
   normal: {
     id: "normal",
     label: "Normal",
-    description: "Classic 13 globs with algebraic, logarithmic, and conic equations.",
     board: sharedBoard,
     math: {
       allowImplicit: true,
@@ -50,7 +49,6 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
   expert: {
     id: "expert",
     label: "Expert",
-    description: "Classic 13 globs plus five absorbers and trig support.",
     board: sharedBoard,
     math: {
       allowImplicit: true,
@@ -63,7 +61,7 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
     },
     generation: {
       targetCount: 13,
-      blockerCount: 5,
+      blockerCount: 8,
       targetRadius: [0.42, 0.66],
       blockerRadius: [0.45, 0.62],
       minDistance: 1.3,

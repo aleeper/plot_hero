@@ -36,13 +36,16 @@ npm run preview -- --host --base /plot_hero/
 
 ## Share a board
 
-The homepage opens today's Daily Challenge. Choose **Practice** to play a random board.
+The homepage opens the Daily Challenge for your device's date. A shared Daily link opens the
+same dated puzzle for everyone. Starting with the December 31, 2026 puzzle, Daily uses Expert.
+Choose **Practice** to play a random board. Use the difficulty dropdown next to
+**Practice** to switch between Normal and Expert. The browser remembers your choice.
 In Practice, **Share board** shows a board code and a link to the starting layout.
 Copy the link or give players the code to enter under **Open board**. Codes use `N` for
 Normal or `E` for Expert, followed by ten digits in two groups, as in `N-00000-01856`.
 Opening or reloading the link starts that board from the beginning. **New board** creates
 a fresh random board in the current difficulty. A link with invalid practice board details
-opens a random Normal board.
+opens a random board in your saved Practice difficulty.
 
 Choose **Lessons** in the header to open the Lines and Parabolas walkthroughs beside
 the board, or in a drawer on smaller screens. Each standalone lesson has a shareable
