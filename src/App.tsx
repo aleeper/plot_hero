@@ -5,6 +5,7 @@ import { themes, loadTheme, saveTheme } from "./themes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BoardCanvas } from "./components/BoardCanvas";
 import { BoardLinks } from "./components/BoardLinks";
+import { LessonPanel, readLesson, type LessonId } from "./components/LessonPanel";
 import { CopyDailyResult } from "./components/CopyDailyResult";
 import {
   createBoardAnalytics,
@@ -71,6 +72,13 @@ const ANALYTICS_ENDPOINT = resolveAnalyticsEndpoint(
 const recordPageVisit = createPageVisit();
 const EQUATION_FAMILY_FLUSH_MS = 30_000;
 
+function replaceGameUrl(pageUrl: string | URL, lesson: LessonId | undefined) {
+  const url = new URL(pageUrl);
+  if (lesson) url.searchParams.set("lesson", lesson);
+  else url.searchParams.delete("lesson");
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+}
+
 export default function App() {
   const [today, setToday] = useState(() => utcDay());
   const [dailyDay, setDailyDay] = useState(() => readActiveDaily(window.location.search, today));
@@ -99,6 +107,8 @@ export default function App() {
   const [showStats, setShowStats] = useState(false);
   const [histograms, setHistograms] = useState<ScoreHistograms>();
   const [theme, setTheme] = useState(loadTheme);
+  const [lesson, setLesson] = useState(() => readLesson(window.location.search));
+  const [showLessons, setShowLessons] = useState(Boolean(lesson));
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showEquationHelp, setShowEquationHelp] = useState(false);
@@ -369,7 +379,7 @@ export default function App() {
     if (!allowTouchKeyboard && window.matchMedia("(pointer: coarse)").matches) return;
     window.setTimeout(() => {
       const input = equationInputRef.current;
-      if (!input || document.querySelector("dialog[open]")) {
+      if (!input || document.querySelector("dialog:modal")) {
         return;
       }
 
@@ -528,15 +538,16 @@ export default function App() {
     if (activeAnimation) return;
     flushEquationFamilies();
     const pageUrl = window.location.href;
+    const visibleLesson = showLessons ? lesson : undefined;
     if (day) {
       const homepage = new URL(pageUrl);
       homepage.search = "";
       homepage.hash = "";
-      window.history.replaceState(window.history.state, "", homepage);
+      replaceGameUrl(homepage, visibleLesson);
     } else if (practiceLink.current) {
-      window.history.replaceState(window.history.state, "", practiceLink.current);
+      replaceGameUrl(practiceLink.current, visibleLesson);
     } else {
-      window.history.replaceState(window.history.state, "", createPracticeLink(pageUrl));
+      replaceGameUrl(createPracticeLink(pageUrl), visibleLesson);
     }
     activeDailyDay.current = day;
     setDailyDay(day);
@@ -547,6 +558,11 @@ export default function App() {
     resetEquationHistoryNavigation();
     setError("");
     focusEquationInputAtEnd();
+  }
+
+  function toggleLessons(open: boolean) {
+    setShowLessons(open);
+    replaceGameUrl(window.location.href, open ? lesson : undefined);
   }
 
   function handleEnterDaily() {
@@ -585,7 +601,7 @@ export default function App() {
   function handleOpenBoard({ modeId, seed }: BoardDetails) {
     const nextGame = createGameState(modeId, seed);
     const link = createBoardLink(window.location.href, modeId, seed);
-    window.history.replaceState(window.history.state, "", link);
+    replaceGameUrl(link, showLessons ? lesson : undefined);
     replacePracticeBoard(nextGame);
     setEquationInput("");
     focusEquationInputAtEnd();
@@ -621,7 +637,7 @@ export default function App() {
 
   return (
     <div
-      className="app-shell"
+      className={showLessons ? "app-shell app-shell--lessons" : "app-shell"}
       ref={shellRef}
       style={{
         "--sky": theme.sky, "--ink": theme.ink,
@@ -642,7 +658,9 @@ export default function App() {
                   Daily Challenge
                 </button>
               )}
-              <a className="top-bar__link" href={`${import.meta.env.BASE_URL}lessons/`}>Lessons</a>
+              <button type="button" aria-expanded={showLessons} aria-controls="lesson-panel" onClick={() => toggleLessons(!showLessons)}>
+                Lessons
+              </button>
               <button type="button" aria-haspopup="dialog" onClick={() => setShowStats(true)}>Stats</button>
               <button
                 className="icon-button"
@@ -825,6 +843,16 @@ export default function App() {
           </form>
         </section>
       </main>
+      <LessonPanel
+        open={showLessons}
+        lesson={lesson}
+        practiceBoard={dailyDay ? undefined : practiceGame}
+        onSelect={(nextLesson) => {
+          setLesson(nextLesson);
+          replaceGameUrl(window.location.href, nextLesson);
+        }}
+        onClose={() => toggleLessons(false)}
+      />
       {showHistory ? (
         <Modal title="Turn History" onClose={() => setShowHistory(false)} sheet>
           {game.turns.length === 0 ? (

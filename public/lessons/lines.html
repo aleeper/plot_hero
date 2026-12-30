@@ -7,29 +7,40 @@
     <link rel="stylesheet" href="./lessons.css">
   </head>
   <body>
-    <main>
-      <nav aria-label="Plot Hero"><a href="./">All lessons</a></nav>
-      <h1>Hit two targets with a line</h1>
-      <p>Use two points to choose a slope and a y-intercept.</p>
-      <div class="board">
-        <a class="button" href="../?mode=normal&amp;seed=1856">Open practice board</a>
-        <p>In Practice, select <strong>Open board</strong> and enter <code>N-00000-01856</code>.</p>
-      </div>
+    <main id="in-game">
+      <nav aria-label="Plot Hero"><a href="./index.html">All lessons</a></nav>
+      <h1>Hit targets with lines</h1>
+      <p>Find a line from two targets, then learn to anchor a line at a point you can see.</p>
+      <a class="button practice-board" href="../?mode=normal&amp;seed=62441&amp;lesson=lines" target="_top">Open practice board</a>
+      <p class="board-code-instructions">In Practice, select <strong>Open board</strong> and enter <code>N-00000-62441</code>.</p>
 
-      <h2>Choose the intercept and slope</h2>
+      <h2>Find the slope and y-intercept</h2>
       <ol>
-        <li>Find the target near <strong>(0, −5)</strong>. Use <strong>−5</strong> as the y-intercept in <code>y = mx + b</code>.</li>
-        <li>From the target near <strong>(−3, −2)</strong>, go <strong>right 3</strong> and <strong>down 3</strong> to reach <strong>(0, −5)</strong>. Divide the vertical change by the horizontal change. The slope is <strong>−3 ÷ 3 = −1</strong>.</li>
-        <li>Enter <code>y = -x - 5</code> and select <strong>Plot</strong>. The line passes through both targets.</li>
+        <li>Find the targets near <strong>(−3, −2)</strong> and <strong>(5, 6)</strong>. Imagine a straight line through both centers.</li>
+        <li>Follow the dashed guide from the left target. The <strong>run</strong> is 8 squares right and the <strong>rise</strong> is 8 squares up. Divide rise by run to get the slope, <strong>m = 8 ÷ 8 = 1</strong>.</li>
+        <li>Trace the line to the y-axis, where <strong>x = 0</strong>. That's 3 squares right of the left target. With slope 1, the line also rises 3 squares, from <strong>−2 to 1</strong>. The crossing is at <strong>(0, 1)</strong>, so <strong>b = 1</strong> in <code>y = mx + b</code>.</li>
+        <li>Enter <code>y = x + 1</code> and select <strong>Plot</strong> to hit both targets.</li>
       </ol>
       <figure>
-        <img src="./lines.png" width="914" height="763" alt="A line passes through (−3, −2) and (0, −5). Dashed guides show three squares right and three squares down.">
+        <img src="./lines.png" width="852" height="690" alt="A line through (−3, −2) and (5, 6) crosses the y-axis at (0, 1). Dashed guides label a run of 8 and a rise of 8.">
       </figure>
 
-      <h2>Start at the other target</h2>
-      <p>In <code>y = m(x - h) + k</code>, <code>x - h</code> measures how far you are horizontally from your chosen point <strong>(h, k)</strong>. At <strong>x = h</strong>, that expression is zero and the height is <strong>k</strong>.</p>
-      <p>Start at <strong>(−3, −2)</strong> and keep the slope at <strong>−1</strong>. Use <code>x + 3</code> to move the starting point three units left. Use <strong>Undo</strong>, then plot <code>y = -(x + 3) - 2</code>. It hits the same two targets. This is point-slope form written with <em>y</em> by itself.</p>
-      <p class="try"><strong>Try it.</strong> Where will the line be two squares to the right of <strong>(−3, −2)</strong>? Check your prediction on the graph.</p>
+      <h2>Horizontal shift</h2>
+      <p>On the same board, look for the targets near <strong>(6, −1)</strong> and <strong>(8, 3)</strong>. Their line crosses the y-axis below the visible grid, so estimating the y-axis intercept is difficult. We can shift our reference point horizontally to a target we can see.</p>
+      <ol>
+        <li>From <strong>(6, −1)</strong> to <strong>(8, 3)</strong>, go 2 squares right and 4 squares up. The slope is <strong>m = 4 ÷ 2 = 2</strong>.</li>
+        <li>The target <strong>(6, −1)</strong> gives us that height as -1. But if we just plotted the line <code>y = 2x - 1</code>, the whole line would be too far to the left. So, we use <code>(x-6)</code> to shift the line 6 units to the right.</li>
+        <li>Enter <code>y = 2 * (x - 6) - 1</code> and select <strong>Plot</strong>. The line hits both targets even though its y-intercept, <strong>(0, −13)</strong>, is off-screen.</li>
+      </ol>
+      <figure>
+        <img src="./lines-shift.png" width="852" height="690" alt="A second line passes through the anchor (6, −1) and the point (8, 3). Its run is 2 and its rise is 4. The y-intercept at (0, −13) is below the graph.">
+      </figure>
+      <p>Note we can put this in slope-intercept form:</p>
+      <pre class="equation-steps"><code>y = 2 * (x - 6) - 1
+  = 2x - 12 - 1
+  = 2x - 13</code></pre>
+      <p>Note that this “horizontal shift” is just <strong>point-slope form</strong> solved for <em>y</em>. Start with <code>y - k = m(x - h)</code> and add <code>k</code> to both sides. Then <code>y = m(x - h) + k</code> gives the height at any <code>x</code> using the anchor <strong>(h, k)</strong>.</p>
+      <p class="try"><strong>Try it.</strong> Use <strong>(8, 3)</strong> as the anchor for the same line. Select <strong>Undo</strong> and plot your new equation. Does it hit the same two targets?</p>
     </main>
   </body>
 </html>

@@ -44,8 +44,9 @@ Opening or reloading the link starts that board from the beginning. **New board*
 a fresh random board in the current difficulty. A link with invalid practice board details
 opens a random Normal board.
 
-Choose **Lessons** in the game header to open the Lines and Parabolas walkthroughs.
-Each lesson has its own shareable address and a link to its Practice board.
+Choose **Lessons** in the header to open the Lines and Parabolas walkthroughs beside
+the board, or in a drawer on smaller screens. Each standalone lesson has a shareable
+address and a link that opens its Practice board with the walkthrough ready.
 
 When testing on your local network, open the game through Vite's **Network** URL
 before copying a link so other devices can open it.

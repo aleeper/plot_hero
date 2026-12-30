@@ -7,14 +7,12 @@
     <link rel="stylesheet" href="./lessons.css">
   </head>
   <body>
-    <main>
-      <nav aria-label="Plot Hero"><a href="./">All lessons</a></nav>
+    <main id="in-game">
+      <nav aria-label="Plot Hero"><a href="./index.html">All lessons</a></nav>
       <h1>Hit three targets with a parabola</h1>
       <p>Place the vertex and choose how quickly the curve rises.</p>
-      <div class="board">
-        <a class="button" href="../?mode=normal&amp;seed=1007">Open practice board</a>
-        <p>In Practice, select <strong>Open board</strong> and enter <code>N-00000-01007</code>.</p>
-      </div>
+      <a class="button practice-board" href="../?mode=normal&amp;seed=1007&amp;lesson=parabolas" target="_top">Open practice board</a>
+      <p class="board-code-instructions">In Practice, select <strong>Open board</strong> and enter <code>N-00000-01007</code>.</p>
 
       <h2>Place the vertex and set the width</h2>
       <ol>
@@ -23,7 +21,7 @@
         <li>Predict the height two squares <strong>left</strong> of the vertex. Squaring <strong>−2</strong> also gives <strong>4</strong>, so the curve should pass near <strong>(0, 1)</strong>. Enter <code>y = (x - 2)^2 - 3</code> and select <strong>Plot</strong> to check.</li>
       </ol>
       <figure>
-        <img src="./parabolas.png" width="914" height="763" alt="A parabola with vertex (2, −3) hits two more targets at the same height, (0, 1) and (4, 1).">
+        <img src="./parabolas.png" width="852" height="690" alt="A parabola with vertex (2, −3) hits two more targets at the same height, (0, 1) and (4, 1).">
       </figure>
 
       <p class="try"><strong>Try it.</strong> If the two side targets were at <strong>(0, 5)</strong> and <strong>(4, 5)</strong> and the vertex stayed at <strong>(2, −3)</strong>, what value of <em>a</em> would you use?</p>

@@ -52,6 +52,7 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [ ] Consider a Practice point cost later if the undo counter gives players too little incentive.
 - [ ] Revisit a browsable archive when there are curated boards worth featuring. Keep dated challenge links available for sharing.
 - [x] Add standalone Lines and Parabolas walkthroughs with screenshots and links to their Practice boards.
+- [x] Let players read either walkthrough alongside the game, with an independent scroll area and a drawer on smaller screens.
 - [ ] Publish a free introductory classroom worksheet.
 
 ## Phase 3 — Test monetization

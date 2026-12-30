@@ -49,14 +49,14 @@ a:focus-visible {
   outline-offset: 4px;
 }
 
-.board, .try, .lessons li {
+.try, .lessons li {
   padding: 0.75rem 1rem;
   border: 1px solid #d1e6ff40;
   border-radius: 0.75rem;
   background: #14294a;
 }
 
-.board p, .lessons p { margin: 0.45rem 0 0; }
+.board-code-instructions, .lessons p { margin: 0.45rem 0 0; }
 
 .button {
   display: inline-block;
@@ -91,6 +91,15 @@ code {
   overflow-wrap: anywhere;
 }
 
+.equation-steps {
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.5rem;
+  background: #07142b;
+  white-space: pre-wrap;
+}
+
+.equation-steps code { padding: 0; }
+
 figure { margin: 1.25rem 0; }
 
 img {
@@ -99,4 +108,31 @@ img {
   height: auto;
   border: 1px solid #d1e6ff40;
   border-radius: 0.65rem;
+}
+
+html:has(#in-game:target) {
+  background: #0f1f3b;
+  overscroll-behavior: contain;
+}
+
+body:has(#in-game:target),
+#in-game:target {
+  padding: 0;
+  background: none;
+}
+
+#in-game:target {
+  padding: 0.7rem;
+  border: 0;
+}
+
+#in-game:target > nav,
+#in-game:target .board-code-instructions,
+#in-game:target .practice-board:not([data-offer-board]) {
+  display: none;
+}
+
+#in-game:target > h1 {
+  margin-top: 0;
+  font-size: 1.6rem;
 }
