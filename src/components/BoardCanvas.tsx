@@ -486,9 +486,6 @@ export function BoardCanvas({
         height: "auto",
         display: "block",
         cursor: "crosshair",
-        borderRadius: 24,
-        border: "1px solid var(--panel-border)",
-        boxShadow: "0 30px 60px rgba(0, 0, 0, 0.38)",
       }}
     />
   );

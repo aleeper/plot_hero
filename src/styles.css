@@ -104,7 +104,7 @@ select {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: clamp(0.25rem, 1vw, 0.7rem);
-  width: min(100%, 49rem);
+  width: min(100%, 56rem);
   height: 100%;
   margin-inline: auto;
 }
@@ -120,24 +120,19 @@ select {
 .game-context__actions,
 .top-bar__actions,
 .game-metrics,
-.equation-toolbar,
-.equation-actions,
-.equation-label,
-.undo-control {
+.equation-actions {
   display: flex;
   align-items: center;
 }
 
 .top-bar__row,
-.game-status,
-.equation-toolbar {
+.game-status {
   justify-content: space-between;
   gap: 0.25rem 0.5rem;
 }
 
 .top-bar__row,
-.game-context,
-.equation-toolbar {
+.game-context {
   flex-wrap: wrap;
 }
 
@@ -149,9 +144,7 @@ select {
 }
 
 .top-bar__actions,
-.game-context__actions,
-.equation-actions,
-.equation-label {
+.game-context__actions {
   gap: 0.25rem;
 }
 
@@ -177,8 +170,7 @@ select {
   font-size: 0.8rem;
 }
 
-.top-bar button,
-.equation-toolbar button {
+.top-bar button {
   padding: 0.25rem 0.65rem;
   min-height: var(--control-size);
   white-space: nowrap;
@@ -192,8 +184,7 @@ select {
 }
 
 .icon-button,
-.top-bar .icon-button,
-.equation-toolbar .icon-button {
+.top-bar .icon-button {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -233,10 +224,11 @@ select {
 
 .board-panel {
   position: relative;
-  width: min(100%, calc(100cqh * 840 / 680));
+  width: min(100%, calc((100cqh - 2px) * 840 / 680 + 2px));
   border: 1px solid var(--panel-border);
   border-radius: clamp(0.5rem, 2vw, 1.25rem);
   background: var(--panel);
+  box-shadow: 0 16px 36px #0004;
   overflow: hidden;
 }
 
@@ -254,30 +246,53 @@ select {
 }
 
 .equation-panel {
-  border: 1px solid var(--panel-border);
-  border-radius: 1rem;
+  border: 1px solid #d1e6ff26;
+  border-radius: 0.85rem;
   background: var(--panel);
-  padding: clamp(0.25rem, 1.4vw, 0.6rem);
+  padding: clamp(0.4rem, 1vw, 0.6rem);
 }
 
 .equation-panel form {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.3rem;
 }
 
-.equation-toolbar {
-  font-size: 0.9rem;
+.equation-actions .icon-button {
+  min-height: var(--control-size);
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+}
+
+.equation-actions .icon-button:hover:not(:disabled) {
+  transform: none;
+  background: #d1e6ff12;
+  color: white;
+}
+
+.equation-help {
+  font-weight: 700;
 }
 
 .undo-control {
-  gap: 0.25rem;
-  margin-inline-end: 0.2rem;
+  position: relative;
+  display: grid;
 }
 
-.undo-control small {
+.undo-control svg {
+  translate: -3px -2px;
+}
+
+.undo-count {
+  position: absolute;
+  inset-inline-end: 0.2rem;
+  inset-block-end: 0.12rem;
   color: var(--muted);
-  white-space: nowrap;
+  font-size: 0.6875rem;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .equation-error {
@@ -290,15 +305,28 @@ select {
 
 .equation-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.4rem;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(0.2rem, 0.9vw, 0.45rem);
 }
 
 .equation-row input,
-.equation-row button {
+.equation-row button[type="submit"] {
   min-width: 0;
   min-height: var(--control-size);
   padding-block: 0.35rem;
+  border-radius: 0.55rem;
+}
+
+.equation-row input {
+  border-color: #d1e6ff26;
+  padding-inline: 0.75rem;
+}
+
+.equation-row button[type="submit"] {
+  border-color: transparent;
+  box-shadow: none;
+  padding-inline: clamp(0.65rem, 1.5vw, 1rem);
 }
 
 .visually-hidden {
@@ -396,17 +424,6 @@ select {
   color: var(--muted);
 }
 
-.dialog-actions {
-  display: grid;
-  justify-items: start;
-  gap: 0.55rem;
-  margin-top: 0.75rem;
-}
-
-.dialog-actions a {
-  color: var(--accent-strong);
-}
-
 .stats-views {
   display: flex;
   gap: 0.35rem;
@@ -489,13 +506,18 @@ select {
 }
 
 @media (max-width: 400px) {
-  .top-bar__actions button,
-  .equation-toolbar button {
+  .top-bar__actions button {
     padding-inline: 0.48rem;
   }
 
   .game-metrics {
     gap: 0.55rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .equation-actions .icon-button {
+    width: 2.125rem;
   }
 }
 

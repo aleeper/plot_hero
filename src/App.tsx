@@ -100,8 +100,6 @@ export default function App() {
   const [histograms, setHistograms] = useState<ScoreHistograms>();
   const [theme, setTheme] = useState(loadTheme);
   const [showSettings, setShowSettings] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
-  const [showGraphActions, setShowGraphActions] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showEquationHelp, setShowEquationHelp] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -642,12 +640,14 @@ export default function App() {
               <button
                 className="icon-button"
                 type="button"
-                aria-label="Menu"
+                aria-label="Settings"
                 aria-haspopup="dialog"
-                onClick={() => setShowMenu(true)}
+                title="Settings"
+                onClick={() => setShowSettings(true)}
               >
-                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M4 6h16M4 12h16M4 18h16" />
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M10 2h4l.6 2.6 2 .9 2.4-1.1 2 3.5-1.9 1.8.2 2.3 1.9 1.8-2 3.5-2.4-.9-2.1 1-.7 2.6h-4l-.7-2.6-2.1-1-2.4.9-2-3.5 1.9-1.8.2-2.3L3 7.9l2-3.5 2.4 1.1 2-.9L10 2Z" transform="translate(0 1)" />
+                  <circle cx="12" cy="12" r="3" />
                 </svg>
               </button>
             </nav>
@@ -741,57 +741,11 @@ export default function App() {
 
         <section className="equation-panel" aria-label="Equation editor">
           <form onSubmit={handleSubmit}>
-            <div className="equation-toolbar">
-              <span className="equation-label">
-                <label htmlFor="equation-input">Equation</label>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Show sample equations"
-                  aria-haspopup="dialog"
-                  onClick={() => setShowEquationHelp(true)}
-                >
-                  ?
-                </button>
-              </span>
-              <div className="equation-actions">
-                {!dailyDay ? (
-                  <span className="undo-control">
-                    <button
-                      className="icon-button"
-                      type="button"
-                      aria-label="Undo last shot"
-                      title="Undo last shot"
-                      onClick={handleUndo}
-                      disabled={Boolean(activeAnimation) || game.history.length === 0}
-                    >
-                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M8 4 4 8l4 4M4 8h9a6 6 0 0 1 0 12h-2" />
-                      </svg>
-                    </button>
-                    <small aria-live="polite">{practiceUndos} {practiceUndos === 1 ? "undo" : "undos"}</small>
-                  </span>
-                ) : null}
-                <button type="button" aria-haspopup="dialog" onClick={() => setShowHistory(true)}>History</button>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Graph actions"
-                  aria-haspopup="dialog"
-                  onClick={() => setShowGraphActions(true)}
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
-                    <circle cx="5" cy="12" r="1.5" />
-                    <circle cx="12" cy="12" r="1.5" />
-                    <circle cx="19" cy="12" r="1.5" />
-                  </svg>
-                </button>
-              </div>
-            </div>
             {error ? <p className="equation-error" role="alert">{error}</p> : null}
             <div className="equation-row">
               <input
                 id="equation-input"
+                aria-label="Equation"
                 ref={equationInputRef}
                 value={equationInput}
                 onChange={(event) => handleEquationInputChange(event.target.value)}
@@ -803,37 +757,67 @@ export default function App() {
                 spellCheck={false}
               />
               <button type="submit" disabled={Boolean(activeAnimation) || gameOver}>Plot</button>
+              <div className="equation-actions">
+                <button
+                  className="icon-button equation-help"
+                  type="button"
+                  aria-label="Show sample equations"
+                  title="Sample equations"
+                  aria-haspopup="dialog"
+                  onClick={() => setShowEquationHelp(true)}
+                >
+                  ?
+                </button>
+                {!dailyDay ? (
+                  <span className="undo-control">
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label="Undo last shot"
+                      aria-describedby="practice-undo-status"
+                      title="Undo last shot"
+                      onClick={handleUndo}
+                      disabled={Boolean(activeAnimation) || game.history.length === 0}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M8 4 4 8l4 4M4 8h9a6 6 0 0 1 0 12h-2" />
+                      </svg>
+                    </button>
+                    <small className="undo-count" aria-hidden="true">{practiceUndos}</small>
+                    <span id="practice-undo-status" className="visually-hidden" role="status">
+                      {practiceUndos} {practiceUndos === 1 ? "undo" : "undos"}
+                    </span>
+                  </span>
+                ) : null}
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Turn History"
+                  title="Turn History"
+                  aria-haspopup="dialog"
+                  onClick={() => setShowHistory(true)}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" />
+                  </svg>
+                </button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Remove old graphs"
+                  title="Remove old graphs"
+                  onClick={handleRemoveOldGraphs}
+                  disabled={Boolean(activeAnimation) || game.storedGraphs.length === 0}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m20 3-7 7m-1-1 3 3-2 2-3-3zm-2 2c-3 1-3 4-6 6l3 3 2-2 2 1c2-2 2-4 2-5" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </form>
         </section>
       </main>
-      {showMenu ? (
-        <Modal title="Menu" onClose={() => setShowMenu(false)}>
-          <div className="dialog-actions">
-            <button type="button" onClick={() => {
-              setShowMenu(false);
-              setShowSettings(true);
-            }}>Settings</button>
-            <a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy notice</a>
-          </div>
-        </Modal>
-      ) : null}
-      {showGraphActions ? (
-        <Modal title="Graph actions" onClose={() => setShowGraphActions(false)} sheet>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              disabled={Boolean(activeAnimation) || game.storedGraphs.length === 0}
-              onClick={() => {
-                handleRemoveOldGraphs();
-                setShowGraphActions(false);
-              }}
-            >
-              Remove old graphs
-            </button>
-          </div>
-        </Modal>
-      ) : null}
       {showHistory ? (
         <Modal title="Turn History" onClose={() => setShowHistory(false)} sheet>
           {game.turns.length === 0 ? (
