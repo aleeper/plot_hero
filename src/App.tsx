@@ -657,9 +657,9 @@ export default function App() {
       <main className="game-layout mx-auto grid h-full min-w-0 max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 sm:gap-2.5">
         <header className="game-header grid min-w-0 gap-1.5 sm:gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-0.5 sm:gap-x-3">
-            <h1 className="flex shrink-0 items-center gap-1.5 text-lg leading-none font-black tracking-tight sm:gap-2.5 sm:text-3xl">
-              <span className="grid size-6 place-items-center rounded-md bg-accent text-ink sm:size-8"><Icon name="mark" className="size-4 sm:size-5" /></span>
-              <span>Plot <span className="text-accent">Hero</span></span>
+            <h1 className="flex shrink-0 items-center gap-1.5 text-lg leading-none font-black tracking-tight text-[#f4f7ff] sm:gap-2.5 sm:text-3xl">
+              <Icon name="mark" className="size-6 text-[#7de8c5] sm:size-8" />
+              <span>Plot Hero</span>
             </h1>
             <nav className="flex flex-wrap items-center gap-0.5 max-[359px]:w-full max-[359px]:justify-between sm:gap-1 short-landscape:gap-0" aria-label="Game navigation">
               <Button

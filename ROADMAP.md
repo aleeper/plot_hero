@@ -83,6 +83,7 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Record a winning score even if the player restarts during the animation. Keep the session's best score available when browser storage is blocked.
 - [x] Optimize plotting animations and add an FPS overlay in Settings.
 - [x] Keep the Plot Hero name.
+- [x] Use an off-white Plot Hero wordmark and an unfilled mint graph icon across game themes.
 
 ## Project links
 
