@@ -1,4 +1,4 @@
-export const DAILY_SHOT_LIMIT = 10;
+export const DAILY_SHOT_LIMIT = 7;
 
 const DAY_MS = 86_400_000;
 const EARLIEST_TIME_ZONE_MS = -12 * 3_600_000;

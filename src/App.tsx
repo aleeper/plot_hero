@@ -694,7 +694,7 @@ export default function App() {
                   <h2 className="text-sm leading-tight font-bold sm:text-base">Daily Challenge <span className="text-accent">· {mode.label}</span></h2>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs leading-tight text-muted">
                     <time dateTime={dailyDay}>{formatDailyDay(dailyDay)}</time>
-                    <small className="text-xs">Clear the board in {DAILY_SHOT_LIMIT} shots.</small>
+                    <small className="text-xs">Clear the board in {DAILY_SHOT_LIMIT} shots or fewer.</small>
                     {dailyDay !== today ? (
                       <Button size="compact" onClick={handleEnterDaily} disabled={Boolean(activeAnimation)}>Today’s challenge</Button>
                     ) : null}

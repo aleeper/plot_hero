@@ -120,7 +120,7 @@ device's calendar date, and shared links specify the same puzzle date across tim
 2026-12-31 use Normal rules. Puzzles from that date onward use Expert rules. The game and
 Worker share the same schedule. The Worker validates the mode against the date and accepts
 puzzle dates that have started in UTC+14, including for the public histogram endpoint.
-Players get ten accepted shots for a run, including misses. The browser stores the submitted
+Players get seven accepted shots for a run, including misses. The browser stores the submitted
 equations by date and replays them locally to restore the run. A result copied by the player
 contains the puzzle link, cleared globs, shots, score, and a hit band for each shot
 (zero, one, two, or three or more). It includes no equations or coordinates.
