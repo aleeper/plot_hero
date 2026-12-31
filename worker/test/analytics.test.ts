@@ -154,6 +154,24 @@ test("classify accepted equations with the plotter's syntax and an overlapping t
   }
 });
 
+test("reject self-references in explicit shots", async () => {
+  const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false } });
+  try {
+    const { applyShot, createGameState } = await vite.ssrLoadModule("/src/game/engine.ts");
+    const game = createGameState("normal", 42);
+
+    assert.throws(() => applyShot(game, "y = y + 3"), /Solve for y first/);
+    assert.throws(() => applyShot(game, "Y = x + abs(Y)"), /Solve for y first/);
+    assert.throws(() => applyShot(game, "x = 2(x) + y"), /Solve for x first/);
+    assert.throws(() => applyShot(game, "x + y"), /Solve for y first/);
+    assert.equal(applyShot(game, "2x + 3").plotted.equation.kind, "y");
+    assert.equal(applyShot(game, "x = y + 3").plotted.equation.kind, "x");
+    assert.equal(applyShot(game, "y + x = 2y").plotted.equation.kind, "implicit");
+  } finally {
+    await vite.close();
+  }
+});
+
 test("send only family totals for unfinished boards and discard buffered counts on opt-out", () => {
   const board = createBoardAnalytics();
   const classify = () => ({ family: "quadratic", trig: true } as const);

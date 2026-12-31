@@ -109,8 +109,11 @@ function insertMultiplication(source: string) {
   return result + source.slice(end);
 }
 
-function compileExpression(source: string) {
+function compileExpression(source: string, solvedFor?: "x" | "y") {
   const expression = parser.parse(insertMultiplication(source));
+  if (solvedFor && expression.variables().includes(solvedFor)) {
+    throw new Error(`Solve for ${solvedFor} first. The right side of ${solvedFor} = … must be free of ${solvedFor}.`);
+  }
 
   function evaluate(x: number, y: number) {
     const value = expression.evaluate({
@@ -134,7 +137,7 @@ function usesTrig(input: string) {
 }
 
 function buildExplicitY(exprSource: string, normalizedInput: string): ParsedEquation {
-  const { expression, evaluate: evaluateExpr } = compileExpression(exprSource);
+  const { expression, evaluate: evaluateExpr } = compileExpression(exprSource, "y");
   return {
     kind: "y",
     normalizedInput,
@@ -145,7 +148,7 @@ function buildExplicitY(exprSource: string, normalizedInput: string): ParsedEqua
 }
 
 function buildExplicitX(exprSource: string, normalizedInput: string): ParsedEquation {
-  const { expression, evaluate: evaluateExpr } = compileExpression(exprSource);
+  const { expression, evaluate: evaluateExpr } = compileExpression(exprSource, "x");
   return {
     kind: "x",
     normalizedInput,
