@@ -110,6 +110,83 @@ img {
   border-radius: 0.65rem;
 }
 
+.lesson-image-trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.65rem;
+  background: none;
+  color: #ffda62;
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.lesson-image-trigger span {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid #d1e6ff40;
+  border-radius: 0.4rem;
+  background: #080f24;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.lesson-image-trigger:focus-visible,
+.lesson-image-panel button:focus-visible {
+  outline: 2px solid #ffda62;
+  outline-offset: 3px;
+}
+
+.lesson-image-dialog[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0.75rem;
+  border: 0;
+  background: transparent;
+}
+
+.lesson-image-dialog::backdrop { background: #02050bcc; }
+
+.lesson-image-panel {
+  width: min(100%, 72rem);
+  padding: 0.75rem;
+  border: 1px solid #d1e6ff40;
+  border-radius: 0.75rem;
+  background: #0f1f3b;
+}
+
+.lesson-image-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.lesson-image-panel button {
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lesson-image-panel img {
+  max-height: calc(100dvh - 6rem);
+  border: 0;
+  object-fit: contain;
+}
+
 html:has(#in-game:target) {
   background: #0f1f3b;
   overscroll-behavior: contain;

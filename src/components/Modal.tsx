@@ -1,11 +1,12 @@
 import { DialogHeader } from "./DialogHeader";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
-export function Modal({ title, onClose, children, anchor }: {
+export function Modal({ title, onClose, children, anchor, wide = false }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   anchor?: HTMLElement;
+  wide?: boolean;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -52,7 +53,7 @@ export function Modal({ title, onClose, children, anchor }: {
         }
       }}
     >
-      <div className="max-h-full w-full max-w-md overflow-auto overscroll-contain rounded-2xl border border-line bg-panel p-4 shadow-2xl">
+      <div className={`max-h-full w-full overflow-auto overscroll-contain rounded-2xl border border-line bg-panel p-4 shadow-2xl ${wide ? "max-w-6xl" : "max-w-md"}`}>
         <DialogHeader title={title} titleId={titleId} onClose={onClose} />
         {children}
       </div>
