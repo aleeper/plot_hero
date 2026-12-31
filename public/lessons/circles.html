@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Circles (center and radius) | Plot Hero Lessons</title>
+    <link rel="stylesheet" href="./lessons.css">
+  </head>
+  <body>
+    <main id="in-game">
+      <nav aria-label="Plot Hero"><a href="./index.html">All lessons</a></nav>
+      <h1>Circles (center and radius)</h1>
+      <p>Every point on a circle is the same distance from its center. That distance is the <strong>radius</strong>.</p>
+      <a class="button practice-board" href="../?mode=normal&amp;seed=11667&amp;lesson=circles" target="_top">Open practice board</a>
+      <p class="board-code-instructions">In Practice, select <strong>Open board</strong> and enter <code>N-00000-11667</code>.</p>
+
+      <h2>Find the center and radius</h2>
+      <ol>
+        <li>Find the targets near <strong>(−2, −1)</strong> and <strong>(4, −1)</strong>. Use them as the left and right ends of the circle. Their midpoint is <strong>(1, −1)</strong>, and each end is three squares from it.</li>
+        <li>In <code>(x - h)^2 + (y - k)^2 = r^2</code>, use <strong>(1, −1)</strong> for the center <strong>(h, k)</strong> and <strong>3</strong> for the radius <em>r</em>. The squared terms add up to the squared distance from the center.</li>
+        <li>Enter <code>(x - 1)^2 + (y + 1)^2 = 9</code> and select <strong>Plot</strong>. The circle also reaches the target near <strong>(1, 2)</strong>, three squares above the center.</li>
+      </ol>
+      <figure>
+        <img src="./circles.png" width="840" height="680" alt="A circle centered at (1, −1) has a marked radius of three squares. Its top (1, 2) and bottom (1, −4) share the same x-coordinate.">
+      </figure>
+
+      <p>At <strong>x = 1</strong>, the circle has two heights, <strong>y = 2</strong> and <strong>y = −4</strong>. The game draws both from the same <strong>implicit equation</strong>, which checks each pair of x- and y-coordinates together.</p>
+    </main>
+  </body>
+</html>

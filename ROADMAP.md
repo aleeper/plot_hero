@@ -59,6 +59,19 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 - [x] Accept handwritten multiplication such as `3x` and `3(x + 1)` in the equation editor and show examples in How to Play.
 - [ ] Publish a free introductory classroom worksheet.
 
+### Lesson sequence
+
+1. [x] Lines. Find the slope and place a line through two targets.
+2. [x] Solving for x. Plot a vertical line and a sloped line using equations solved for x.
+3. [x] Parabolas (vertex and width). Place the vertex and set the width of a parabola that opens up or down.
+4. [x] Sideways parabolas. Reuse vertex form to open left or right.
+5. [x] Circles (center and radius). Introduce implicit equations and move and resize a circle.
+6. [x] Ellipses (stretching). Set the horizontal and vertical radii independently.
+7. [ ] Ellipses (rotation). Turn the ellipse and follow its long axis.
+8. [ ] Parabolas (rotation). Apply the same rotation to aim the opening diagonally.
+
+Hyperbolas are an optional follow-up for full conic coverage.
+
 ### Deferred — Authored boards
 
 - Keep existing mode-and-seed links and codes for generated boards. Give each authored layout a stable ID. For example, `?board=lines-v1` could load `boards/lines-v1.json` from GitHub Pages when opened.

@@ -3,7 +3,15 @@ import { DialogHeader } from "./DialogHeader";
 import { useId, useLayoutEffect, useRef } from "react";
 import { readBoardLink, type BoardDetails } from "../game/board-link";
 
-const LESSONS = { lines: "Lines", parabolas: "Parabolas" } as const;
+const LESSONS = {
+  lines: "Lines",
+  "solving-for-x": "Solving for x",
+  parabolas: "Parabolas (vertex and width)",
+  "sideways-parabolas": "Sideways parabolas",
+  circles: "Circles (center and radius)",
+  "ellipse-stretching": "Ellipses (stretching)",
+} as const;
+const LESSON_IDS = Object.keys(LESSONS) as LessonId[];
 const LESSON_DIRECTORY = `${import.meta.env.BASE_URL}lessons/`;
 const DOCKED_LESSONS = "(min-width: 960px)";
 
@@ -11,7 +19,7 @@ export type LessonId = keyof typeof LESSONS;
 
 export function readLesson(search: string): LessonId | undefined {
   const lesson = new URLSearchParams(search).get("lesson");
-  if (lesson === "lines" || lesson === "parabolas") return lesson;
+  return LESSON_IDS.find((id) => id === lesson);
 }
 
 function syncPracticeLink(document: Document | null | undefined, modeId?: string, seed?: number) {
@@ -107,12 +115,16 @@ export function LessonPanel({ open, lesson, practiceBoard, onSelect, onClose }: 
           />
         </div>
       ) : (
-        <nav className="flex flex-wrap content-start gap-2" aria-label="Choose a lesson">
-          {(["lines", "parabolas"] as const).map((id) => (
-            <Button key={id} ref={id === "lines" ? navigationRef : undefined} onClick={() => onSelect(id)}>
-              {LESSONS[id]}
-            </Button>
-          ))}
+        <nav className="overflow-y-auto p-1" aria-label="Choose a lesson">
+          <ul className="grid gap-2" role="list">
+            {LESSON_IDS.map((id, index) => (
+              <li key={id}>
+                <Button ref={index === 0 ? navigationRef : undefined} className="w-full py-2" onClick={() => onSelect(id)}>
+                  <span className="w-full whitespace-normal text-left">{LESSONS[id]}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
         </nav>
       )}
       <a className="justify-self-start text-sm text-accent underline underline-offset-4" href={page} target="_blank" rel="noopener">

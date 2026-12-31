@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Solving for x | Plot Hero Lessons</title>
+    <link rel="stylesheet" href="./lessons.css">
+  </head>
+  <body>
+    <main id="in-game">
+      <nav aria-label="Plot Hero"><a href="./index.html">All lessons</a></nav>
+      <h1>Solving for x</h1>
+      <p>When the equation starts with <code>x =</code>, pick a height <em>y</em> and use the equation to find how far left or right to go.</p>
+      <a class="button practice-board" href="../?mode=normal&amp;seed=36567&amp;lesson=solving-for-x" target="_top">Open practice board</a>
+      <p class="board-code-instructions">In Practice, select <strong>Open board</strong> and enter <code>N-00000-36567</code>.</p>
+
+      <h2>Plot a vertical line</h2>
+      <p>Find the targets near <strong>(2, −6)</strong> and <strong>(2, 3)</strong>. They share the same x-coordinate. Enter <code>x = 2</code> and select <strong>Plot</strong>. The line stays two squares to the right of the y-axis at every height.</p>
+      <figure>
+        <img src="./solving-for-x-vertical.png" width="840" height="680" alt="The vertical line x = 2 passes through the marked points (2, −6) and (2, 3).">
+      </figure>
+
+      <h2>Move sideways as the height changes</h2>
+      <ol>
+        <li>Find the targets near <strong>(−3, −2)</strong> and <strong>(1, 0)</strong>. Going from the first to the second takes two squares up and four right. That’s two squares right per square up.</li>
+        <li>At <strong>y = 0</strong>, the line is at <strong>x = 1</strong>. Add that starting position to twice the height to get <code>x = 2y + 1</code>.</li>
+        <li>Enter <code>x = 2y + 1</code> and select <strong>Plot</strong> to hit both targets.</li>
+      </ol>
+      <figure>
+        <img src="./solving-for-x-sloped.png" width="840" height="680" alt="The sloped line crosses the x-axis at (1, 0). A dashed guide runs two squares up and four squares right from (−3, −2) to (1, 0).">
+      </figure>
+    </main>
+  </body>
+</html>
