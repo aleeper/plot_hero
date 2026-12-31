@@ -53,7 +53,7 @@ export function Modal({ title, onClose, children, anchor, wide = false }: {
         }
       }}
     >
-      <div className={`max-h-full w-full overflow-auto overscroll-contain rounded-2xl border border-line bg-panel p-4 shadow-2xl ${wide ? "max-w-6xl" : "max-w-md"}`}>
+      <div className={`max-h-full w-full overflow-auto overscroll-contain rounded-2xl border border-line bg-panel px-4 pb-4 pt-3 shadow-2xl ${wide ? "max-w-6xl" : "max-w-md"}`}>
         <DialogHeader title={title} titleId={titleId} onClose={onClose} />
         {children}
       </div>
