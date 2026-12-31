@@ -195,7 +195,7 @@ export default function App() {
   }, [game.modeId, reportingEnabled]);
 
   const mode = MODE_CONFIGS[game.modeId];
-  const equationExamples = mode.math.allowTrig ? TRIG_EQUATION_EXAMPLES : EQUATION_EXAMPLES;
+  const equationExamples = mode.math.allowVariableTrig ? TRIG_EQUATION_EXAMPLES : EQUATION_EXAMPLES;
   const latestEquation = game.turns[game.turns.length - 1]?.equation ?? EQUATION_EXAMPLES[0];
   const remainingTargets = remainingTargetCount(game);
   const gameWon = remainingTargets === 0;
@@ -897,6 +897,7 @@ export default function App() {
             <p>Enter an explicit equation solved for <var>x</var> or <var>y</var>, or an implicit equation using both. Press <strong>Plot</strong> to draw it.</p>
             <p>Aim to clear the board! The more globs you hit with one shot, the more points you earn. 🚀</p>
             <p>Implicit operators are supported, like <code>3x</code> for <code>3*x</code>. Use parentheses to group a denominator, as in <code>1/(2x)</code>.</p>
+            <p>Normal allows trig with a fixed argument, like <code>cos(pi/6)</code>. Use Expert for trig with <var>x</var> or <var>y</var> in the argument, like <code>sin(x)</code>.</p>
             <p>Press <kbd className="font-semibold">↑ Up Arrow</kbd> in the equation box to bring back your last plotted equation.</p>
             <div className="grid gap-2">
               <p className="text-muted">Choose an example to put it in the equation box.</p>

@@ -30,7 +30,7 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
     math: {
       allowImplicit: true,
       allowVertical: true,
-      allowTrig: false,
+      allowVariableTrig: false,
       allowLog: true,
       allowExp: true,
       allowAbs: true,
@@ -54,7 +54,7 @@ export const MODE_CONFIGS: Record<string, ModeConfig> = {
     math: {
       allowImplicit: true,
       allowVertical: true,
-      allowTrig: true,
+      allowVariableTrig: true,
       allowLog: true,
       allowExp: true,
       allowAbs: true,

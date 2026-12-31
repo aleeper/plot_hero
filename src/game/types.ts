@@ -26,7 +26,7 @@ export interface Blob {
 export interface MathFeatureConfig {
   allowImplicit: boolean;
   allowVertical: boolean;
-  allowTrig: boolean;
+  allowVariableTrig: boolean;
   allowLog: boolean;
   allowExp: boolean;
   allowAbs: boolean;
