@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ellipses (rotation) | Plot Hero Lessons</title>
+    <link rel="stylesheet" href="./lessons.css">
+  </head>
+  <body>
+    <main id="in-game">
+      <nav aria-label="Plot Hero"><a href="./index.html">All lessons</a></nav>
+      <h1>Ellipses (rotation)</h1>
+      <p>Start with a horizontal ellipse centered at <strong>(0, 0)</strong>. Turn it 30° counterclockwise so its long axis tilts up to the right.</p>
+      <a class="button practice-board" href="../?mode=normal&amp;seed=11524&amp;lesson=ellipse-rotation" target="_top">Open practice board</a>
+      <p class="board-code-instructions">In Practice, select <strong>Open board</strong> and enter <code>N-00000-11524</code>.</p>
+
+      <h2>Choose the angle in radians</h2>
+      <p>A half-turn is <strong>180°</strong>, or <strong>pi radians</strong>. A 30° turn is one sixth of a half-turn. The game’s sine and cosine functions take radians, so enter the angle as <code>pi/6</code>.</p>
+
+      <h2>Measure along the rotated axes</h2>
+      <p>Let <em>u</em> measure along the long axis and <em>v</em> along the perpendicular short axis. The unit direction of the long axis is <strong>(cos t, sin t)</strong>. Turning it 90° counterclockwise gives the short-axis direction <strong>(−sin t, cos t)</strong>. Project <strong>(x, y)</strong> onto each direction to get its distance along each axis, with a sign for which side of the center it is on.</p>
+      <pre class="equation-steps"><code>u = x*cos(t) + y*sin(t)
+v = -x*sin(t) + y*cos(t)</code></pre>
+      <ol>
+        <li>Use a long radius of <strong>4</strong> and a short radius of <strong>2</strong>. The equation on the tilted grid is <code>u^2/16 + v^2/4 = 1</code>.</li>
+        <li>Substitute the expressions for <em>u</em> and <em>v</em> with <code>pi/6</code> for <em>t</em>. Enter the equation below and select <strong>Plot</strong>. It hits both ends of the long axis and the lower end of the short axis.</li>
+      </ol>
+      <pre class="equation-steps"><code>(x*cos(pi/6) + y*sin(pi/6))^2/16 + (y*cos(pi/6) - x*sin(pi/6))^2/4 = 1</code></pre>
+      <figure>
+        <img src="./ellipse-rotation.png" width="840" height="680" alt="The ellipse’s long axis tilts 30 degrees counterclockwise from the x-axis through the origin. The long radius is four units and the perpendicular short radius is two units.">
+      </figure>
+      <p class="try"><strong>Try it.</strong> Replace every <code>pi/6</code> with <code>pi/3</code> to make a 60° turn. Predict where the long axis will point before you plot.</p>
+
+      <h2>Find an angle from targets</h2>
+      <p>To line up the long axis with two targets, use their midpoint as the center. Measure the rise and run from the center to the target on the right. If that target is three squares up and four right, use <code>atan(3/4)</code> for the angle. The inverse tangent turns the slope into an angle in radians, so you can use it in place of <code>pi/6</code>.</p>
+
+      <h2>Shift the rotated ellipse</h2>
+      <p><strong>Along the graph’s x and y axes.</strong> Change <em>x</em> or <em>y</em> before the rotation. To move the center three units right and two units down to <strong>(3, −2)</strong>, replace every <code>x</code> with <code>(x-3)</code> and every <code>y</code> with <code>(y+2)</code>. Both offsets are zero at the new center.</p>
+      <pre class="equation-steps"><code>((x-3)*cos(pi/6) + (y+2)*sin(pi/6))^2/16 + ((y+2)*cos(pi/6) - (x-3)*sin(pi/6))^2/4 = 1</code></pre>
+
+      <p><strong>Along the ellipse’s u and v axes.</strong> Change <em>u</em> or <em>v</em> after the rotation. For example, <code>(u+3)^2/16 + v^2/4 = 1</code> puts the center where <strong>u = −3</strong> and <strong>v = 0</strong>. The center moves three units down and left along the long axis. Adding an offset inside the <em>v</em> term instead moves the center along the short axis.</p>
+      <pre class="equation-steps"><code>(x*cos(pi/6) + y*sin(pi/6) + 3)^2/16 + (y*cos(pi/6) - x*sin(pi/6))^2/4 = 1</code></pre>
+      <figure>
+        <img src="./ellipse-shifts.png" width="840" height="680" alt="Three ellipses have the same tilt and size. One center moves from the origin three units right and two units down along the graph axes. Another moves three units down and left along the tilted u axis.">
+      </figure>
+    </main>
+  </body>
+</html>

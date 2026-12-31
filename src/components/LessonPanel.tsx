@@ -10,6 +10,8 @@ const LESSONS = {
   "sideways-parabolas": "Sideways parabolas",
   circles: "Circles (center and radius)",
   "ellipse-stretching": "Ellipses (stretching)",
+  "ellipse-rotation": "Ellipses (rotation)",
+  "parabola-rotation": "Parabolas (rotation)",
 } as const;
 const LESSON_IDS = Object.keys(LESSONS) as LessonId[];
 const LESSON_DIRECTORY = `${import.meta.env.BASE_URL}lessons/`;

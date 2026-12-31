@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Parabolas (rotation) | Plot Hero Lessons</title>
+    <link rel="stylesheet" href="./lessons.css">
+  </head>
+  <body>
+    <main id="in-game">
+      <nav aria-label="Plot Hero"><a href="./index.html">All lessons</a></nav>
+      <h1>Parabolas (rotation)</h1>
+      <p>Turn a right-opening parabola 30° counterclockwise around its vertex. Use the same angle as in the ellipse lesson, <code>pi/6</code> radians.</p>
+      <a class="button practice-board" href="../?mode=normal&amp;seed=425776&amp;lesson=parabola-rotation" target="_top">Open practice board</a>
+      <p class="board-code-instructions">In Practice, select <strong>Open board</strong> and enter <code>N-00004-25776</code>.</p>
+
+      <h2>Turn around the vertex</h2>
+      <p>Use the target near <strong>(−4, −3)</strong> as the vertex. Measure from there with <code>x + 4</code> and <code>y + 3</code>. On the tilted grid, <em>u</em> measures along the opening and <em>v</em> measures across it.</p>
+      <pre class="equation-steps"><code>u = (x+4)*cos(t) + (y+3)*sin(t)
+v = -(x+4)*sin(t) + (y+3)*cos(t)</code></pre>
+      <ol>
+        <li>Follow the dashed guide four units along <em>u</em> from the vertex. From there, the two side targets are four units away along <em>v</em>, in opposite directions.</li>
+        <li>A sideways parabola on this grid has the form <code>u = a*v^2</code>. With <strong>u = 4</strong> and <strong>v = ±4</strong>, use <strong>a = 4/16 = 1/4</strong>.</li>
+        <li>Substitute the expressions for <em>u</em> and <em>v</em> with <code>pi/6</code> for the angle. Enter the equation below and select <strong>Plot</strong>.</li>
+      </ol>
+      <pre class="equation-steps"><code>(x+4)*cos(pi/6) + (y+3)*sin(pi/6) = ((y+3)*cos(pi/6) - (x+4)*sin(pi/6))^2/4</code></pre>
+      <figure>
+        <img src="./parabola-rotation.png" width="840" height="680" alt="The parabola opens 30 degrees above horizontal from (−4, −3). The guide goes four units along u from the vertex, then four units each way along v to the side targets.">
+      </figure>
+
+      <h2>Find an angle from targets</h2>
+      <p>If you need to aim at a point to the right of the vertex, measure the rise and run from the vertex to that point. For a parabola with two side targets that mirror each other, aim at their midpoint. If that midpoint is three squares up and four right, use <code>atan(3/4)</code> for the angle. The inverse tangent turns the slope into an angle in radians, so you can use it in place of <code>pi/6</code>.</p>
+    </main>
+  </body>
+</html>

@@ -67,8 +67,8 @@ Plot Hero reports starts and wins through Workers Free and D1 Free. The goal is 
 4. [x] Sideways parabolas. Reuse vertex form to open left or right.
 5. [x] Circles (center and radius). Introduce implicit equations and move and resize a circle.
 6. [x] Ellipses (stretching). Set the horizontal and vertical radii independently.
-7. [ ] Ellipses (rotation). Turn the ellipse and follow its long axis.
-8. [ ] Parabolas (rotation). Apply the same rotation to aim the opening diagonally.
+7. [x] Ellipses (rotation). Turn the ellipse and follow its long axis.
+8. [x] Parabolas (rotation). Apply the same rotation to aim the opening diagonally.
 
 Hyperbolas are an optional follow-up for full conic coverage.
 
