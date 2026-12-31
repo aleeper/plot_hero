@@ -26,7 +26,7 @@ import { MODE_CONFIGS } from "./game/config";
 import { DAILY_SHOT_LIMIT, formatDailyDay, localDay } from "./game/daily-challenge";
 import {
   createDailyLink, dailyResultText, dailyRunKey, dailyShotTiles, readActiveDaily, readDailyShots,
-  recordFirstDailyCopy, restoreDailyGame, saveDailyShots, withDailyRunLock,
+  recordFirstDailyCopy, restoreDailyRun, saveDailyShots, withDailyRunLock,
 } from "./game/daily-run";
 import {
   applyShot,
@@ -87,7 +87,7 @@ export default function App() {
   const [today, setToday] = useState(() => localDay());
   const [dailyDay, setDailyDay] = useState(() => readActiveDaily(window.location.search, today));
   const activeDailyDay = useRef(dailyDay);
-  const [dailyGame, setDailyGame] = useState(() => dailyDay ? restoreDailyGame(dailyDay) : undefined);
+  const [dailyRun, setDailyRun] = useState(() => dailyDay ? restoreDailyRun(dailyDay) : undefined);
   const [dailyPercentile, setDailyPercentile] = useState<number>();
   const practiceLink = useRef<string>();
   const [practiceGame, setPracticeGame] = useState(() => {
@@ -95,13 +95,10 @@ export default function App() {
     return createGameState(board?.modeId ?? loadPracticeMode(), board?.seed);
   });
   const [practiceUndos, setPracticeUndos] = useState(0);
-  const game = dailyGame ?? practiceGame;
-  const setGame = dailyGame ? setDailyGame : setPracticeGame;
+  const game = dailyRun?.game ?? practiceGame;
   const [equationInput, setEquationInput] = useState("");
-  const [equationRecallHistory, setEquationRecallHistory] = useState<string[]>(() =>
-    dailyDay ? [...readDailyShots(dailyDay)].reverse() : [],
-  );
-  const practiceRecallHistory = useRef<string[]>([]);
+  const [practiceRecallHistory, setPracticeRecallHistory] = useState<string[]>([]);
+  const equationRecallHistory = dailyRun ? [...dailyRun.shots].reverse() : practiceRecallHistory;
   const [equationHistoryIndex, setEquationHistoryIndex] = useState<number | null>(null);
   const [equationDraft, setEquationDraft] = useState("");
   const [error, setError] = useState("");
@@ -230,8 +227,7 @@ export default function App() {
     if (!day) return;
     const syncRun = (event: StorageEvent) => {
       if (event.key !== dailyRunKey(day) || !event.newValue) return;
-      setDailyGame(restoreDailyGame(day));
-      setEquationRecallHistory([...readDailyShots(day)].reverse());
+      setDailyRun(restoreDailyRun(day));
       resetEquationHistoryNavigation();
       setActiveAnimation(null);
     };
@@ -453,29 +449,36 @@ export default function App() {
 
   function plotEquation(submittedEquation: string, day: string | undefined) {
     try {
-      const storedShots = day ? readDailyShots(day) : [];
-      if (day && storedShots.length !== game.shotCount) {
-        const restored = restoreDailyGame(day, storedShots);
-        if (restored.shotCount !== game.shotCount) {
-          setDailyGame(restored);
-          return;
+      if (day && dailyRun) {
+        const matchesCurrentRun = (shots: string[]) =>
+          shots.length === dailyRun.shots.length && dailyRun.shots.every((shot, index) => shot === shots[index]);
+        const storedShots = readDailyShots(day);
+        if (!matchesCurrentRun(storedShots)) {
+          const restored = restoreDailyRun(day, storedShots);
+          if (!matchesCurrentRun(restored.shots)) {
+            setDailyRun(restored);
+            resetEquationHistoryNavigation();
+            return;
+          }
         }
       }
       const { nextState, plotted, outcome, classify } = applyShot(game, submittedEquation);
-      if (day) {
-        saveDailyShots(day, [...storedShots.slice(0, game.shotCount), submittedEquation]);
+      if (day && dailyRun) {
+        const shots = [...dailyRun.shots, submittedEquation];
+        saveDailyShots(day, shots);
+        setDailyRun({ game: nextState, shots });
+      } else {
+        setPracticeGame(nextState);
+        setPracticeRecallHistory((current) => [submittedEquation, ...current]);
       }
-      setGame(nextState);
-      setEquationRecallHistory((current) => [submittedEquation, ...current]);
       setError("");
       setEquationInput("");
       resetEquationHistoryNavigation();
       setShowHowToPlay(false);
-      const { plotUnitsPerSecond, maxPlotDurationMs, postShotPauseMs } = mode.presentation;
-      const durationMs = Math.max(
-        1,
-        Math.min(maxPlotDurationMs, (plotted.stopDistance * 1000) / plotUnitsPerSecond),
-      );
+      const { plotUnitsPerSecond, minPlotDurationMs, maxPlotDurationMs, postShotPauseMs } = mode.presentation;
+      const durationMs = plotted.stopDistance > 0
+        ? Math.max(minPlotDurationMs, Math.min(maxPlotDurationMs, (plotted.stopDistance * 1000) / plotUnitsPerSecond))
+        : 1;
       setActiveAnimation({
         durationMs,
         settleMs: postShotPauseMs,
@@ -560,9 +563,8 @@ export default function App() {
     }
     activeDailyDay.current = day;
     setDailyDay(day);
-    setDailyGame(day ? restoreDailyGame(day) : undefined);
+    setDailyRun(day ? restoreDailyRun(day) : undefined);
     setEquationInput("");
-    setEquationRecallHistory(day ? [...readDailyShots(day)].reverse() : practiceRecallHistory.current);
     setShowHowToPlay(false);
     resetEquationHistoryNavigation();
     setError("");
@@ -577,7 +579,6 @@ export default function App() {
   function handleEnterDaily() {
     if (!dailyDay) {
       practiceLink.current = window.location.href;
-      practiceRecallHistory.current = equationRecallHistory;
     }
     const currentDay = localDay();
     setToday(currentDay);
@@ -642,7 +643,11 @@ export default function App() {
       return;
     }
 
-    setGame(clearStoredGraphs(game));
+    if (dailyRun) {
+      setDailyRun({ ...dailyRun, game: clearStoredGraphs(game) });
+    } else {
+      setPracticeGame(clearStoredGraphs(game));
+    }
   }
 
   return (

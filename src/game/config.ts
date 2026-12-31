@@ -17,7 +17,8 @@ const sharedSampling = {
 
 const sharedPresentation = {
   plotUnitsPerSecond: 10.5,
-  maxPlotDurationMs: 2600,
+  minPlotDurationMs: 2000,
+  maxPlotDurationMs: 2500,
   postShotPauseMs: 420,
   explosionFlashMs: 320,
 } as const;

@@ -101,8 +101,8 @@ function parseEvent(value: unknown): AnalyticsEvent | undefined {
     return { type, mode, reached };
   }
 
-  if (type === "equation_families" && fieldCount === 4 && validFamilyCounts(counts, trig) &&
-      typeof trig === "number" && (trig === 0 || MODE_CONFIGS[mode].math.allowTrig)) {
+  if (type === "equation_families" && fieldCount === 4 &&
+      typeof trig === "number" && validFamilyCounts(counts, trig)) {
     return { type, mode, counts, trig };
   }
 

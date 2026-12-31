@@ -3,7 +3,7 @@ import { applyShot, createGameState, remainingTargetCount } from "./engine";
 import type { GameState } from "./types";
 
 const STORAGE_PREFIX = "plot-hero-daily-v1:";
-const sessionRuns = new Map<string, string[]>();
+const sessionRuns = new Map<string, { shots: string[]; saved: boolean }>();
 const copiedResults = new Set<string>();
 
 export function readDailyLink(search: string) {
@@ -58,39 +58,43 @@ export function recordFirstDailyCopy(day: string) {
 }
 
 export function readDailyShots(day: string): string[] {
+  const session = sessionRuns.get(day);
+  if (session && !session.saved) return session.shots;
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(dailyRunKey(day)) ?? "null");
     if (Array.isArray(stored) && stored.length <= DAILY_SHOT_LIMIT &&
         stored.every((shot) => typeof shot === "string") &&
-        stored.length >= (sessionRuns.get(day)?.length ?? 0)) {
+        stored.length >= (session?.shots.length ?? 0)) {
       return stored;
     }
   } catch {
     // Continue with this session's run when browser storage is unavailable.
   }
-  return sessionRuns.get(day) ?? [];
+  return session?.shots ?? [];
 }
 
 export function saveDailyShots(day: string, shots: string[]) {
-  sessionRuns.set(day, shots);
   try {
     localStorage.setItem(dailyRunKey(day), JSON.stringify(shots));
+    sessionRuns.set(day, { shots, saved: true });
   } catch {
     // The current session can still finish and share.
+    sessionRuns.set(day, { shots, saved: false });
   }
 }
 
-export function restoreDailyGame(day: string, shots = readDailyShots(day)) {
+export function restoreDailyRun(day: string, shots = readDailyShots(day)) {
   let game = createGameState(dailyModeId(day), dailySeed(day));
   for (const equation of shots) {
     if (remainingTargetCount(game) === 0) break;
     try {
       game = applyShot(game, equation).nextState;
     } catch {
+      // Later shots depend on the board left by this one.
       break;
     }
   }
-  return game;
+  return { game, shots: shots.slice(0, game.shotCount) };
 }
 
 export function readRecentDailyResults(today: string) {
@@ -98,7 +102,7 @@ export function readRecentDailyResults(today: string) {
   for (let day = today, offset = 0; offset < 7 && isDailyDay(day, today); day = previousDay(day), offset++) {
     const shots = readDailyShots(day);
     if (!shots.length) continue;
-    const game = restoreDailyGame(day, shots);
+    const { game } = restoreDailyRun(day, shots);
     if (!game.shotCount) continue;
     const remaining = remainingTargetCount(game);
     const status = remaining === 0 ? "Cleared" : game.shotCount >= DAILY_SHOT_LIMIT ? "Out of shots" : "In progress";

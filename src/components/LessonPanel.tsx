@@ -49,6 +49,7 @@ export function LessonPanel({ open, lesson, practiceBoard, onSelect, onClose }: 
   const navigationRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [imagePreview, setImagePreview] = useState<(LessonImage & { trigger: HTMLElement }) | null>(null);
+  const previewOpen = Boolean(imagePreview);
   const modeId = practiceBoard?.modeId;
   const seed = practiceBoard?.seed;
 
@@ -59,6 +60,8 @@ export function LessonPanel({ open, lesson, practiceBoard, onSelect, onClose }: 
       panel.close();
       return;
     }
+    // Reopening the lesson as a modal would put it above the image preview.
+    if (previewOpen) return;
 
     const docked = window.matchMedia(DOCKED_LESSONS);
     function placePanel() {
@@ -72,7 +75,7 @@ export function LessonPanel({ open, lesson, practiceBoard, onSelect, onClose }: 
     placePanel();
     docked.addEventListener("change", placePanel);
     return () => docked.removeEventListener("change", placePanel);
-  }, [open]);
+  }, [open, previewOpen]);
 
   useLayoutEffect(() => {
     setImagePreview(null);

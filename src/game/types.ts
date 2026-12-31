@@ -52,6 +52,7 @@ export interface SamplingConfig {
 
 export interface PresentationConfig {
   plotUnitsPerSecond: number;
+  minPlotDurationMs: number;
   maxPlotDurationMs: number;
   postShotPauseMs: number;
   explosionFlashMs: number;

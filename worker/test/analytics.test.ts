@@ -148,7 +148,9 @@ test("classify accepted equations with the plotter's syntax and an overlapping t
       assert.deepEqual(applyShot(game, equation).classify(), { family, trig }, equation);
     }
     assert.throws(() => applyShot(game, "y = not_an_equation"));
-    assert.throws(() => applyShot(createGameState("normal", 42), "y = sin(x)"));
+    const normal = createGameState("normal", 42);
+    assert.deepEqual(applyShot(normal, "y = x*cos(pi/6)").classify(), { family: "line", trig: true });
+    assert.throws(() => applyShot(normal, "y = sin(x)"));
   } finally {
     await vite.close();
   }
@@ -167,6 +169,23 @@ test("reject self-references in explicit shots", async () => {
     assert.equal(applyShot(game, "2x + 3").plotted.equation.kind, "y");
     assert.equal(applyShot(game, "x = y + 3").plotted.equation.kind, "x");
     assert.equal(applyShot(game, "y + x = 2y").plotted.equation.kind, "implicit");
+  } finally {
+    await vite.close();
+  }
+});
+
+test("resume a Daily Challenge from the replayable prefix of an older run", async () => {
+  const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false } });
+  try {
+    const { restoreDailyRun } = await vite.ssrLoadModule("/src/game/daily-run.ts");
+    const day = "2026-12-30";
+    const restored = restoreDailyRun(day, ["y = 1", "y = y + x", "y = 2"]);
+    assert.deepEqual(restored.shots, ["y = 1"]);
+    assert.equal(restored.game.shotCount, 1);
+
+    const resumed = restoreDailyRun(day, [...restored.shots, "y = 3"]);
+    assert.deepEqual(resumed.shots, ["y = 1", "y = 3"]);
+    assert.equal(resumed.game.shotCount, 2);
   } finally {
     await vite.close();
   }
@@ -430,12 +449,12 @@ test("preserve existing counters when adding equation families and atomically su
   const { env, rows, db } = fixture();
   const event = { type: "equation_families", mode: "expert", counts: { line: 2, implicit: 1 }, trig: 1 };
   const responses = await Promise.all([
-    event, event, { ...event, mode: "normal", counts: { quadratic: 3 }, trig: 0 },
+    event, event, { ...event, mode: "normal", counts: { quadratic: 3 }, trig: 2 },
   ].map((batch) => worker.fetch(request(JSON.stringify(batch), "US", "CA"), env)));
   assert.ok(responses.every((response) => response.status === 204));
   assert.deepEqual(rows("us_state, mode, family_line, family_quadratic, family_implicit, trig_attempts").map(Object.values), [
     ["CA", "expert", 4, 0, 2, 2],
-    ["CA", "normal", 0, 3, 0, 0],
+    ["CA", "normal", 0, 3, 0, 2],
   ]);
   db.close();
 });
@@ -447,7 +466,7 @@ test("reject invalid family counts, trig totals, and fields outside the summary"
     { ...batch, counts: {} }, { ...batch, counts: [] }, { ...batch, counts: { equation: 1 } },
     { ...batch, counts: { line: 0 } }, { ...batch, counts: { line: 1.5 } },
     { ...batch, counts: { line: 15, quadratic: 6 } }, { ...batch, trig: 2 },
-    { ...batch, trig: "1" }, { ...batch, mode: "normal" }, { ...batch, shots: [1] },
+    { ...batch, trig: "1" }, { ...batch, mode: "normal", trig: 2 }, { ...batch, shots: [1] },
   ];
   for (const event of invalid) {
     assert.equal((await worker.fetch(request(JSON.stringify(event), "US"), env)).status, 400);
